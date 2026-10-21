@@ -20,7 +20,7 @@ flowchart LR
 
 Original Simplified and Traditional Chinese bodies bypass cache reads/writes and host notifications. Detection uses visible body text, with a conservative Chinese-first-paragraph rule for replies containing English signatures or quotes.
 
-English bodies are queued automatically, one message at a time. Other supported languages use the manual body control. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented.
+English bodies are queued automatically, one message at a time. Other supported languages use the manual body control. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented. Per-segment language detection groups text by source language; segments whose language pair is installed are translated, while missing or unsupported pairs keep their original text with an inline note such as `〔原文保留：需要法语→中文语言包〕`. Only when no segment of a message is translatable does the worker report `model_missing` / `unsupported_language`, so the host can open language setup.
 
 ## Setup, controls, and bounded work
 

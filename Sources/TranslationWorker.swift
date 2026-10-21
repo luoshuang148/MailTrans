@@ -25,16 +25,38 @@ struct AppleLocalProvider: TranslationProvider {
             groups[source, default: []].append(index)
         }
         let availability = LanguageAvailability(preferredStrategy: .lowLatency)
-        // Check the full set first: do not partially translate a message.
+        var installed: [String] = []
+        var missing: [String] = []
+        var unsupported: [String] = []
         for source in groups.keys.sorted() {
             switch await availability.status(from: Locale.Language(identifier: source), to: target) {
-            case .installed: break
-            case .supported: throw ProviderFailure.missingModel(source, targetID)
-            case .unsupported: throw ProviderFailure.unsupportedLanguage(source, targetID)
-            @unknown default: throw ProviderFailure.unsupportedLanguage(source, targetID)
+            case .installed: installed.append(source)
+            case .supported: missing.append(source)
+            case .unsupported: unsupported.append(source)
+            @unknown default: unsupported.append(source)
             }
         }
-        for source in groups.keys.sorted() {
+        // Nothing usable in the whole message: keep the hard failure so the host can offer language setup.
+        if installed.isEmpty {
+            if let source = missing.first { throw ProviderFailure.missingModel(source, targetID) }
+            if let source = unsupported.first { throw ProviderFailure.unsupportedLanguage(source, targetID) }
+            return output
+        }
+        // Translate installed languages; keep other segments as annotated originals instead of failing the message.
+        func note(_ source: String, missingModel: Bool) -> String {
+            let code = Locale.Language(identifier: source).languageCode?.identifier ?? source
+            let name = Locale(identifier: "zh-Hans").localizedString(forLanguageCode: code) ?? source
+            return missingModel ? "〔原文保留：需要\(name)→中文语言包〕" : "〔原文保留：暂不支持\(name)→中文〕"
+        }
+        for source in missing {
+            let prefix = note(source, missingModel: true)
+            for index in groups[source]! { output[index] = prefix + input.texts[index] }
+        }
+        for source in unsupported {
+            let prefix = note(source, missingModel: false)
+            for index in groups[source]! { output[index] = prefix + input.texts[index] }
+        }
+        for source in installed {
             let session = TranslationSession(installedSource: Locale.Language(identifier: source), target: target, preferredStrategy: .lowLatency)
             let indices = groups[source]!
             // Bounded batches reduce memory and keep stable positional identifiers.

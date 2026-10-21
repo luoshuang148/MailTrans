@@ -136,7 +136,7 @@ This does not remove mailbox messages or Apple language models.
 | --- | --- |
 | No extension listed | Install the `/Applications` copy and register its `.appex`; restart Mail, then open MailTrans. Check the minimum OS version. |
 | English remains untranslated | Enable the extension and run MailTrans. Prepare the language pair manually, then use **重新加载当前邮件**. Check that the email is not signed/encrypted or over the limits in the README. |
-| `model_missing` | Prepare the correct language pair through the native prompt, then retry. The same worker has returned different results in a synced Documents build path and an installed `/Applications` path; the cause remains unresolved. |
+| `model_missing` | The message has no translatable segment whose language pair is installed. Prepare that pair through the native prompt, then retry. Mixed-language messages translate the installed pairs and keep other segments as annotated originals instead of failing. |
 | Warning icon without a visible cause | Open the menu and read **上次失败：…** with its code and time. Retry the exact message or dismiss the warning. The same details are written to the `translation` `os_log` category without message content. |
 | A signature error mentions FinderInfo/resource forks | Build outside iCloud/other synchronized folders and copy a fresh build. The build removes only signing-incompatible metadata from generated bundles; synchronized folders can add it again. Re-run signature verification. |
 | macOS blocks the app | This is an ad-hoc signed development build, not a notarized distribution. Include the exact warning and environment in a compatibility report. |

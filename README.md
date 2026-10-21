@@ -74,7 +74,7 @@ Read [cache details](docs/getting-started.md#cache-and-privacy) and the [securit
 
 - Translates body text only. Subjects, sender headers, image text, attachment contents, and code blocks are not translated.
 - Signed/encrypted messages and messages that cannot be parsed safely are skipped. Limits are 10 MB per original message, 10,000 characters per text node, and 200,000 translatable characters per message.
-- Short labels, specialized terms, and mixed-language messages may be imperfect. Compare with the original when needed.
+- Short labels, specialized terms, and mixed-language messages may be imperfect. Compare with the original when needed. Segments whose language pair is not installed stay in the original with an inline note instead of failing the whole message.
 - Translation runs one message at a time. Failed automatic tasks retain the original; manual retry is available.
 - Intel Macs and older macOS releases are unsupported. Developer ID signing, notarization, and independent Mac installation have not been completed for this preview.
 
