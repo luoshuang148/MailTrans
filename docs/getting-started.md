@@ -37,7 +37,7 @@ For an existing installation, follow [Update](#update) first.
 2. Move `MailTrans.app` to `/Applications` and open that copy. Do not enable automatic launch from Downloads or a temporary/translocated path. The development signature checks integrity, not publisher identity. If macOS blocks launch, report the exact message or build from source; do not disable system-wide protections.
 3. First-run **MailTrans 设置** (Setup) works even with Mail closed. Use **打开“邮件”** to open Mail, then go to **Mail → Settings → Extensions** and enable **MailTrans**. The setup registration check cannot prove that Mail's enable checkbox is on; confirm it there.
 4. Check the English→Chinese model status. **准备英中语言包** opens Apple's native model preparation; initial preparation may require a download. Cancelling preserves the original message.
-5. Optionally enable **随“邮件”自动启动和退出**. This installs only MailTrans's per-user watcher; it does not need Python. Click **完成设置** to finish. Reopen this window anytime through **设置与帮助…** in the menu bar.
+5. Leave **随“邮件”自动启动和退出** checked (recommended), or uncheck it if you prefer to launch MailTrans yourself. The option installs only MailTrans's per-user watcher and does not need Python. Click **完成设置** to finish. Reopen this window anytime through **设置与帮助…** in the menu bar.
 6. Use **打开示例邮件** to confirm the original is shown first, then click **翻译为中文** to check the translation, **显示原文**, and the table, embedded image, and link in both views. Exact wording can vary with Apple's model.
 
 If the installed extension is missing, an advanced registration check is:
@@ -63,18 +63,20 @@ MailKit's permission dialog may mention reading all email and modifying outgoing
 - **Cancel/retry:** **取消当前翻译** cancels the running translation; **重试上次失败的邮件** retries that exact cached message. An expired cache asks you to reopen the message. Translation workers time out after 120 seconds and keep the original.
 - **Status:** the menu and hover text show the last failure reason, error code and time; **忽略上次失败提示** clears only the warning. A successful retry or cache clearing also clears it. For diagnosis, run `log show --last 1h --predicate 'subsystem == "local.codex.mailtranslationprobe" AND category == "translation"'` in Terminal. Pause uses a pause icon. Other menu actions clear cache, reload the visible Mail message, open **设置与帮助…**, or quit.
 
-## Optional automatic launch
+## Automatic launch and Mail-following lifecycle
 
-Enable/disable the option in **设置与帮助…**. The existing CLI remains available for developers; from the repository root, after installing the app:
+The menu bar app follows Mail without any extra setup. When Mail quits, the app waits a few seconds, checks again, and exits unless the settings window is still open. A Mail-driven exit does not block the next Mail launch. Closing a Mail window does not count as quitting. If you open MailTrans manually while Mail is closed, it stays available so you can finish setup; the next Mail exit still ends that session.
+
+The recommended **随“邮件”自动启动和退出** option, checked by default during first-run setup, additionally installs a per-user LaunchAgent at `~/Library/LaunchAgents/local.codex.mailtranslationprobe.lifecycle.plist`. An invisible `MailTransLifecycle` process observes running applications and starts the host with Mail, including after login. The host's own exit logic does not depend on this watcher, so a disabled or missing watcher cannot leave a resident menu-bar process behind.
+
+Before the host runs, the extension records a durable request for each untranslated English message. The request contains only a language code and expires with the cache, so automatic translation still happens when the host next starts. Manually quitting MailTrans keeps it stopped for the current Mail session, even if the watcher restarts; reopening Mail in a new session resumes automatic launch, and opening MailTrans manually resumes immediately.
+
+The option can be changed in **设置与帮助…** or with the developer CLI from the repository root after installing the app:
 
 ```sh
 python3 Sources/manage_lifecycle.py enable
 python3 Sources/manage_lifecycle.py status
 ```
-
-This installs a per-user LaunchAgent at `~/Library/LaunchAgents/local.codex.mailtranslationprobe.lifecycle.plist`. An invisible `MailTransLifecycle` process observes running applications and waits for Mail. The main menu bar app starts when Mail starts and exits when Mail quits; closing a Mail window does not count as quitting. Manually opening MailTrans while Mail is closed keeps setup available.
-
-Manually quitting MailTrans keeps it stopped for the current Mail session, even if the watcher restarts. Reopening Mail in a new session resumes automatic launch. You can also open MailTrans manually to resume immediately.
 
 To disable automatic launch:
 
@@ -82,7 +84,7 @@ To disable automatic launch:
 python3 Sources/manage_lifecycle.py disable
 ```
 
-Disabling removes the watcher service; disable the Mail extension separately if you want to stop translation entirely.
+Disabling removes the watcher service; the app still follows Mail while it is open. Disable the Mail extension separately if you want to stop translation entirely.
 
 ## Update
 

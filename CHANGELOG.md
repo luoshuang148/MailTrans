@@ -2,6 +2,17 @@
 
 User-facing changes are listed below. Version numbers describe application builds; they do not imply a published binary release. See [Git history](https://github.com/luoshuang148/MailTrans/commits/main/) for implementation details.
 
+## Unreleased — Follow Mail, do not linger
+
+- The menu bar host now follows Mail by itself. When Mail quits it waits briefly, re-checks, and exits unless the settings window is still open. A Mail-driven exit does not suppress the next Mail launch. A host opened manually while Mail is closed stays running so setup can finish; the next Mail exit still ends that session.
+- First-run setup pre-checks **随“邮件”自动启动和退出** (recommended) and installs the watcher when setup completes. A watcher failure keeps the setup window open with the error instead of silently finishing. Closing setup re-checks the lifecycle immediately.
+- The extension now records a content-free `<key>.pending` request (detected language code and timestamp) for untranslated English messages. Automatic translation therefore survives the host not being resident when Mail renders a message, including the first message after a Mail launch.
+- The host consumes pending requests newest-first and still translates one message at a time. Only English requests start automatic work; requests expire with the 30-minute cache lifetime and are cleared when a translation is stored, the original is explicitly chosen, the message is gone, or the cache is cleared.
+- Remove the full-cache English rescan on launch, refresh and periodic cleanup. The host no longer re-parses every cached message to decide what to translate.
+- No translation-provider, cloud-fallback or mailbox-write changes. The app remains ad-hoc signed and unnotarized.
+
+中文：菜单栏宿主改为自行跟随 Mail：Mail 退出后短暂等待并再次确认，若无设置窗口便退出；由 Mail 退出触发的关闭不会阻止下次启动。Mail 已关闭时手动打开仍可完成设置，之后 Mail 退出该会话照常结束。首次设置默认勾选“随‘邮件’自动启动和退出”，完成设置时安装监听器；失败则保留窗口并提示，关闭设置时立即重新检查生命周期。扩展为未翻译的英文邮件写入只含语言代码和时间的 `<key>.pending` 请求，宿主不在时自动翻译也不会丢失；宿主按最新优先、一次一封处理，只对英文请求启动，请求随 30 分钟缓存过期，并在译文写入、用户选择原文、邮件消失或清空缓存时删除。移除启动、刷新和定期清理时对全部缓存邮件的英文重扫描。翻译引擎、云端策略与邮箱写回行为未变，应用仍未公证。
+
 ## v0.11.2 — Automatic reading-view recovery (2026-10-21)
 
 - Recover automatically when Mail restores a message before its MIME data is available and reports no reading view. The extension records a content-free `.last-handled` timestamp only after it has produced or intentionally skipped a reading view; the host checks that marker and the extension process, then asks Mail to reload visible messages until the reading view is rebuilt.

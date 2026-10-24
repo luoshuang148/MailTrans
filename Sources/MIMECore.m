@@ -197,43 +197,6 @@ static NSArray *Choose(MTPart *root){
   [texts addObjectsFromArray:part.segments];
  }return texts;
 }
-// Add a separate inline MIME part; never rewrite/reserialize the original body.
-static NSData *OriginalWithControls(MTMessage *message){
- MTPart *root=[MTPart parse:message.original depth:0];if(root.malformed)return nil;
- NSString *boundary=nil;
- do {boundary=[@"mail-translation-original-" stringByAppendingString:NSUUID.UUID.UUIDString];}
- while([message.original rangeOfData:[boundary dataUsingEncoding:NSASCIIStringEncoding] options:0 range:NSMakeRange(0,message.original.length)].location!=NSNotFound);
- NSString *nl=root.newline;NSMutableArray *headers=[NSMutableArray new];BOOL skip=NO;
- for(NSString *line in [[Str(root.header,NSISOLatin1StringEncoding)stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"]componentsSeparatedByString:@"\n"]){
-  if(!([line hasPrefix:@" "]||[line hasPrefix:@"\t"])){NSString *name=[[[line componentsSeparatedByString:@":"]firstObject]lowercaseString];skip=[name hasPrefix:@"content-"];}
-  if(!skip)[headers addObject:line];
- }
- if(!root.fields[@"mime-version"])[headers addObject:@"MIME-Version: 1.0"];
- [headers addObject:[NSString stringWithFormat:@"Content-Type: multipart/mixed; boundary=\"%@\"",boundary]];
- [headers addObject:@"Content-Transfer-Encoding: 8bit"];
- NSMutableData *out=[[[headers componentsJoinedByString:nl]stringByAppendingFormat:@"%@%@",nl,nl]dataUsingEncoding:NSISOLatin1StringEncoding].mutableCopy;
- htmlDocPtr doc=HTML(@"<html><body></body></html>");if(!doc)return nil;
- // Mail combines inline HTML parts under the first body. Carry presentation
- // attributes into that body while preserving the source part byte-for-byte.
- xmlNodePtr controlBody=Find(xmlDocGetRootElement(doc),"body");
- for(MTPart *part in BodyParts(root))if([part.type isEqual:@"text/html"]){
-  htmlDocPtr sourceDoc=HTML(part.text);
-  if(sourceDoc){xmlNodePtr body=Find(xmlDocGetRootElement(sourceDoc),"body");
-   if(body){for(NSString *name in @[@"style",@"class",@"id",@"dir",@"lang",@"bgcolor",@"text",@"link",@"vlink",@"alink",@"background"]){
-    xmlChar *value=xmlGetProp(body,BAD_CAST name.UTF8String);if(value){xmlNewProp(controlBody,BAD_CAST name.UTF8String,value);xmlFree(value);}
-   }}
-   xmlFreeDoc(sourceDoc);
-  }break;
- }
- Controls(doc,message.key,NO);NSData *bar=Serialize(doc);xmlFreeDoc(doc);if(!bar)return nil;
- NSString *part=[NSString stringWithFormat:@"--%@%@Content-Type: text/html; charset=utf-8%@Content-Disposition: inline%@Content-Transfer-Encoding: base64%@%@",boundary,nl,nl,nl,nl,nl];
- [out appendData:[part dataUsingEncoding:NSASCIIStringEncoding]];
- NSString *b64=[bar base64EncodedStringWithOptions:0];for(NSUInteger i=0;i<b64.length;i+=76)[out appendData:[[NSString stringWithFormat:@"%@%@",[b64 substringWithRange:NSMakeRange(i,MIN(76,b64.length-i))],nl]dataUsingEncoding:NSASCIIStringEncoding]];
- [out appendData:[[NSString stringWithFormat:@"--%@%@",boundary,nl]dataUsingEncoding:NSASCIIStringEncoding]];
- [out appendData:message.original];
- [out appendData:[[NSString stringWithFormat:@"%@--%@--%@",nl,boundary,nl]dataUsingEncoding:NSASCIIStringEncoding]];
- return out;
-}
 @implementation MTMessage
 +(NSString*)keyForData:(NSData*)d{unsigned char digest[CC_SHA256_DIGEST_LENGTH];CC_SHA256(d.bytes,(CC_LONG)d.length,digest);NSMutableString *s=[NSMutableString new];for(int i=0;i<CC_SHA256_DIGEST_LENGTH;i++)[s appendFormat:@"%02x",digest[i]];return s;}
  +(instancetype)messageWithData:(NSData*)d{
@@ -245,7 +208,7 @@ static NSData *OriginalWithControls(MTMessage *message){
  -(NSData*)renderTranslations:(NSArray*)translations includeControls:(BOOL)controls{
   if(!self.eligible)return nil;if(translations&&(![translations isKindOfClass:NSArray.class]||translations.count!=self.texts.count))return nil;
   for(id v in translations)if(![v isKindOfClass:NSString.class]||[v length]>40000)return nil;
-  if(!translations&&!controls)return self.original;if(!translations&&controls)return OriginalWithControls(self);MTPart *root=self.root?:[MTPart parse:self.original depth:0];Choose(root);NSUInteger cursor=0;return [root render:translations cursor:&cursor key:self.key controls:controls];
+  if(!translations&&!controls)return self.original;MTPart *root=self.root?:[MTPart parse:self.original depth:0];Choose(root);NSUInteger cursor=0;return [root render:translations cursor:&cursor key:self.key controls:controls];
  }
  -(NSString*)bodyTextForLanguageRecognition{
   MTPart *root=self.root?:[MTPart parse:self.original depth:0];if(root.malformed||root.protectedContent)return @"";
@@ -290,7 +253,7 @@ static NSData *OriginalWithControls(MTMessage *message){
  NSTimeInterval age=NSDate.date.timeIntervalSince1970-[p[@"timestamp"]doubleValue];return age>=-60&&age<=1800?p:nil;
 }
 -(BOOL)write:(NSData*)d url:(NSURL*)url{if(!url||![d writeToURL:url options:NSDataWritingAtomic error:nil])return NO;chmod(url.fileSystemRepresentation,0600);return YES;}
--(void)removeKey:(NSString*)key{for(NSString *s in @[@".source.eml",@".display.eml",@".plist",@".original",@".translated",@".translatable"]){NSURL *u=[self path:key suffix:s];if(u)[NSFileManager.defaultManager removeItemAtURL:u error:nil];}}
+-(void)removeKey:(NSString*)key{for(NSString *s in @[@".source.eml",@".display.eml",@".plist",@".original",@".translated",@".translatable",@".pending"]){NSURL *u=[self path:key suffix:s];if(u)[NSFileManager.defaultManager removeItemAtURL:u error:nil];}}
 -(NSArray*)recentMessages{
  @synchronized(MTCache.class){
   NSMutableArray *items=[NSMutableArray new];
@@ -335,6 +298,41 @@ static NSData *OriginalWithControls(MTMessage *message){
   if(![self hasSourceForKey:key])return NO;
   return [self hasFile:[self path:key suffix:@".translatable"] maxSize:4096]||[self write:[@"translatable" dataUsingEncoding:NSUTF8StringEncoding] url:[self path:key suffix:@".translatable"]];
  }
+}
+// A pending marker is the extension's durable request for an automatic
+// translation. It holds only a language code, never message content, and it
+// survives the host not being resident when Mail renders a message.
+-(BOOL)markPendingForKey:(NSString*)key language:(NSString*)language{
+ @synchronized(MTCache.class){
+  if(![self hasSourceForKey:key])return NO;
+  NSURL *url=[self path:key suffix:@".pending"];
+  if(!url)return NO;
+  NSString *code=[language lowercaseString]?:@"";
+  NSCharacterSet *allowed=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz-"];
+  if(!code.length||code.length>16||[code rangeOfCharacterFromSet:allowed.invertedSet].location!=NSNotFound)code=@"und";
+  BOOL existed=[self hasFile:url maxSize:4096];
+  return [self write:[code dataUsingEncoding:NSUTF8StringEncoding] url:url]&&!existed;
+ }
+}
+-(NSArray*)pendingRequests{
+ @synchronized(MTCache.class){
+  NSMutableArray *items=[NSMutableArray new];NSTimeInterval now=NSDate.date.timeIntervalSince1970;
+  for(NSURL *u in [NSFileManager.defaultManager contentsOfDirectoryAtURL:self.root includingPropertiesForKeys:nil options:0 error:nil]){
+   if(![u.pathExtension isEqual:@"pending"])continue;
+   NSString *key=u.lastPathComponent.stringByDeletingPathExtension;if(![MTCache isValidKey:key])continue;
+   NSDictionary *attrs=[self safeAttributes:u maxSize:4096];
+   NSTimeInterval stamp=attrs?[attrs[NSFileModificationDate]timeIntervalSince1970]:0;
+   // Expire requests that outlived the message metadata, and source-less requests.
+   if(stamp<=0||now-stamp>1800||stamp-now>60||![self hasSourceForKey:key]){[NSFileManager.defaultManager removeItemAtURL:u error:nil];continue;}
+   NSString *language=[[NSString alloc]initWithData:[self safeRead:u maxSize:4096]?:NSData.data encoding:NSUTF8StringEncoding]?:@"";
+   [items addObject:@{@"key":key,@"language":language,@"timestamp":@(stamp)}];
+  }
+  [items sortUsingComparator:^NSComparisonResult(NSDictionary*a,NSDictionary*b){return [b[@"timestamp"]compare:a[@"timestamp"]];}];
+  return items;
+ }
+}
+-(void)clearPendingForKey:(NSString*)key{
+ @synchronized(MTCache.class){NSURL *u=[self path:key suffix:@".pending"];if(u)[NSFileManager.defaultManager removeItemAtURL:u error:nil];}
 }
 -(BOOL)hasStoredDisplayForKey:(NSString*)key{return [self hasSourceForKey:key]&&[self hasFile:[self path:key suffix:@".display.eml"] maxSize:16*1024*1024];}
 -(BOOL)hasTranslatedDisplayForKey:(NSString*)key{

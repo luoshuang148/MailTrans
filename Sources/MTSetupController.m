@@ -10,6 +10,8 @@
 @property(nonatomic) NSButton *uninstallButton;
 @property(nonatomic) BOOL refreshing;
 @property(nonatomic) BOOL managing;
+@property(nonatomic) BOOL lifecycleEnabled;
+@property(nonatomic) BOOL lifecycleTouched;
 @end
 @implementation MTSetupController
 - (instancetype)initWithPreferences:(NSUserDefaults *)preferences {
@@ -40,8 +42,8 @@
  [self addSection:@"1 · 打开“邮件”" detail:@"正在检查“邮件”状态…" status:&mail buttons:@[[self button:@"打开“邮件”" action:@selector(openMail:)]] to:stack];self.mailStatus=mail;
  [self addSection:@"2 · 启用 MailTrans 扩展" detail:@"在“邮件”→“设置”→“扩展”中勾选 MailTrans。" status:&extension buttons:@[[self button:@"查看启用步骤" action:@selector(showExtensionHelp:)]] to:stack];self.extensionStatus=extension;
  [self addSection:@"3 · 准备本地英中语言包" detail:@"正在检查语言包…" status:&model buttons:@[[self button:@"准备英中语言包" action:@selector(prepareLanguage:)],[self button:@"刷新状态" action:@selector(refresh:)]] to:stack];self.modelStatus=model;
- self.lifecycleToggle=[NSButton checkboxWithTitle:@"随“邮件”自动启动和退出（可选）" target:self action:@selector(toggleLifecycle:)];self.lifecycleToggle.enabled=NO;[stack addArrangedSubview:self.lifecycleToggle];
- NSTextField *automatic=[self label:@"启用后，一个轻量观察程序会等待“邮件”启动。自动翻译可在菜单栏单独暂停。" font:[NSFont systemFontOfSize:11]];automatic.textColor=NSColor.secondaryLabelColor;[stack addArrangedSubview:automatic];
+ self.lifecycleToggle=[NSButton checkboxWithTitle:@"随“邮件”自动启动和退出（推荐）" target:self action:@selector(toggleLifecycle:)];self.lifecycleToggle.enabled=NO;[stack addArrangedSubview:self.lifecycleToggle];
+ NSTextField *automatic=[self label:@"“邮件”打开时自动就绪，退出后随缓存一起退出；不常驻、不改邮箱。自动翻译可在菜单栏单独暂停。" font:[NSFont systemFontOfSize:11]];automatic.textColor=NSColor.secondaryLabelColor;[stack addArrangedSubview:automatic];
  [stack addArrangedSubview:[self row:@[[self button:@"打开示例邮件" action:@selector(openSample:)],[self button:@"检查更新" action:@selector(openReleases:)],[self button:@"使用帮助" action:@selector(openHelp:)]]]];
  self.feedback=[self label:@"检查更新会打开 GitHub Releases；不会自动下载或替换应用。" font:[NSFont systemFontOfSize:11]];self.feedback.textColor=NSColor.secondaryLabelColor;[stack addArrangedSubview:self.feedback];
  self.uninstallButton=[self button:@"卸载 MailTrans…" action:@selector(confirmUninstall:)];self.uninstallButton.enabled=NO;self.uninstallButton.toolTip=@"请先退出“邮件”，然后刷新状态再卸载。";
@@ -52,7 +54,28 @@
 - (void)showWindow {if(!self.window)[self loadSetupWindow];[NSApp activateIgnoringOtherApps:YES];[self.window makeKeyAndOrderFront:nil];[self refresh:nil];}
 - (void)windowDidBecomeKey:(NSNotification *)notification {[self refresh:nil];}
 - (void)markSetupComplete {[self.preferences setBool:YES forKey:@"MTSetupCompleted"];}
-- (void)finishSetup:(id)sender {[self markSetupComplete];[self.window close];}
+- (void)finishSetup:(id)sender {
+ if(self.managing)return;
+ BOOL wantsLifecycle=self.lifecycleToggle.state==NSControlStateValueOn;
+ if(!wantsLifecycle||self.lifecycleEnabled){[self markSetupComplete];[self.window close];return;}
+ // Enabling needs a fixed /Applications path. Surface a failure here rather
+ // than closing setup on an install that would never follow Mail.
+ self.managing=YES;self.lifecycleToggle.enabled=NO;self.uninstallButton.enabled=NO;
+ dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+  NSError *error=nil;BOOL success=[self.management enableAutomaticLaunch:&error];
+  dispatch_async(dispatch_get_main_queue(),^{
+   self.managing=NO;
+   if(success){
+    self.lifecycleTouched=YES;self.lifecycleEnabled=YES;[self markSetupComplete];
+    self.feedback.textColor=NSColor.secondaryLabelColor;self.feedback.stringValue=@"已启用随“邮件”自动启停。";
+    [self.window close];return;
+   }
+   self.lifecycleToggle.enabled=YES;self.uninstallButton.enabled=YES;
+   [self showError:error.localizedDescription?:@"自动启动未启用。请将应用放入“应用程序”文件夹后重试，或取消勾选再完成设置。"];
+  });
+ });
+}
+- (void)windowWillClose:(NSNotification *)notification {if(self.closeHandler)self.closeHandler();}
 - (void)refresh:(id)sender {
  if(self.refreshing||self.managing)return;self.refreshing=YES;
  MTAppManagement *management=self.management;
@@ -65,7 +88,12 @@
    self.extensionStatus.stringValue=[snapshot[@"extensionRegistered"]boolValue]?@"此应用的扩展已注册。请在“邮件”→“设置”→“扩展”中确认已勾选 MailTrans。":@"尚未确认此应用的扩展注册。请打开“邮件”，在“设置”→“扩展”中勾选 MailTrans。";
    NSString *state=snapshot[@"modelStatus"];
    self.modelStatus.stringValue=[state isEqual:@"installed"]?@"英中语言包已安装，可离线翻译。":([state isEqual:@"supported"]?@"需要下载英中语言包；点“准备英中语言包”继续。":([state isEqual:@"unsupported"]?@"此系统不支持英中语言组合，请检查系统版本与语言设置。":@"暂时无法检查语言包。可点“准备英中语言包”，完成后刷新状态。"));
-   self.lifecycleToggle.state=[snapshot[@"automaticLaunch"]isEqual:@"enabled"]?NSControlStateValueOn:NSControlStateValueOff;self.lifecycleToggle.enabled=![snapshot[@"automaticLaunch"]isEqual:@"unknown"];if(!self.lifecycleToggle.enabled)[self showError:@"自动启动状态暂不可用，请点“刷新状态”重试。" ];
+   NSString *launch=snapshot[@"automaticLaunch"];
+   self.lifecycleEnabled=[launch isEqual:@"enabled"];
+   // Follow Mail is the intended default: keep it pre-checked until the user
+   // makes an explicit choice during first-run setup.
+   self.lifecycleToggle.state=(!self.lifecycleTouched&&self.needsSetup)?NSControlStateValueOn:(self.lifecycleEnabled?NSControlStateValueOn:NSControlStateValueOff);
+   self.lifecycleToggle.enabled=![launch isEqual:@"unknown"];if(!self.lifecycleToggle.enabled)[self showError:@"自动启动状态暂不可用，请点“刷新状态”重试。" ];
   });
  });
 }
@@ -79,8 +107,8 @@
 - (void)prepareLanguage:(id)sender {if(self.languagePreparationHandler){self.feedback.stringValue=@"请在语言包窗口完成下载，然后回来刷新状态。";self.languagePreparationHandler();}else [self showError:@"语言包准备暂不可用，请重新打开 MailTrans。" ];}
 - (void)showError:(NSString *)message {self.feedback.textColor=NSColor.systemRedColor;self.feedback.stringValue=message;}
 - (void)toggleLifecycle:(id)sender {
- if(self.managing)return;BOOL enable=self.lifecycleToggle.state==NSControlStateValueOn;self.managing=YES;self.lifecycleToggle.enabled=NO;self.uninstallButton.enabled=NO;
- dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{NSError *error=nil;BOOL success=enable?[self.management enableAutomaticLaunch:&error]:[self.management disableAutomaticLaunch:&error];dispatch_async(dispatch_get_main_queue(),^{self.managing=NO;if(success){self.feedback.textColor=NSColor.secondaryLabelColor;self.feedback.stringValue=enable?@"已启用随“邮件”自动启动。":@"已关闭自动启动。";}else [self showError:error.localizedDescription?:@"自动启动设置失败，请重试。" ];[self refresh:nil];});});
+ if(self.managing)return;BOOL enable=self.lifecycleToggle.state==NSControlStateValueOn;self.lifecycleTouched=YES;self.managing=YES;self.lifecycleToggle.enabled=NO;self.uninstallButton.enabled=NO;
+ dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{NSError *error=nil;BOOL success=enable?[self.management enableAutomaticLaunch:&error]:[self.management disableAutomaticLaunch:&error];dispatch_async(dispatch_get_main_queue(),^{self.managing=NO;if(success){self.lifecycleEnabled=enable;self.feedback.textColor=NSColor.secondaryLabelColor;self.feedback.stringValue=enable?@"已启用随“邮件”自动启动和退出。":@"已关闭自动启动。";}else [self showError:error.localizedDescription?:@"自动启动设置失败，请重试。" ];[self refresh:nil];});});
 }
 - (void)openSample:(id)sender {NSURL *sample=[self.management.appURL URLByAppendingPathComponent:@"Contents/Resources/layout-sample.eml"];if(![NSFileManager.defaultManager fileExistsAtPath:sample.path]||![NSWorkspace.sharedWorkspace openURL:sample])[self showError:@"示例邮件无法打开，请检查应用是否安装完整。" ];}
 - (void)openReleases:(id)sender {[NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/luoshuang148/MailTrans/releases"]];}

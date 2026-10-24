@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Getting started](getting-started.md) · [Contributing](../CONTRIBUTING.md)
 
-MailTrans is a macOS menu bar application containing a MailKit reading extension. The application runs translation and cache-management work; the extension supplies reading content to Mail. An optional separate lifecycle watcher starts the application when Mail is running.
+MailTrans is a macOS menu bar application containing a MailKit reading extension. The application runs translation and cache-management work; the extension supplies reading content to Mail. The host follows Mail by itself, and an optional per-user watcher starts it with Mail, including after login.
 
 ## Message flow
 
@@ -12,7 +12,8 @@ flowchart LR
     Extension --> Language{Original body is Chinese?}
     Language -->|Yes| Original[Keep Mail's original view]
     Language -->|No| Cache[Temporary local MIME cache]
-    Cache --> Host[Menu bar host / translation queue]
+    Cache --> Pending[Durable translation request]
+    Pending --> Host[Menu bar host / translation queue]
     Host --> Worker[Swift worker / Apple Translation]
     Worker --> Render[Translated MIME reading content]
     Render --> Mail
@@ -20,15 +21,15 @@ flowchart LR
 
 Original Simplified and Traditional Chinese bodies bypass cache reads/writes and host notifications. Detection uses visible body text, with a conservative Chinese-first-paragraph rule for replies containing English signatures or quotes.
 
-English bodies are queued automatically, one message at a time. Other supported languages use the manual body control. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented. Per-segment language detection groups text by source language; segments whose language pair is installed are translated, while missing or unsupported pairs keep their original text with an inline note such as `〔原文保留：需要法语→中文语言包〕`. Only when no segment of a message is translatable does the worker report `model_missing` / `unsupported_language`, so the host can open language setup.
+For an untranslated English message the extension also writes a small `<key>.pending` marker containing only the detected language code and a modification time. This lets an automatic request survive the host not being resident when Mail renders the message. The host consumes pending requests in newest-first order, starts at most one translation at a time, and ignores non-English codes. Requests expire with the 30-minute cache lifetime and are removed once a translation is stored, the original is explicitly chosen, the message metadata is gone, or the cache is cleared. Other supported languages use the manual body control. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented. Per-segment language detection groups text by source language; segments whose language pair is installed are translated, while missing or unsupported pairs keep their original text with an inline note such as `〔原文保留：需要法语→中文语言包〕`. Only when no segment of a message is translatable does the worker report `model_missing` / `unsupported_language`, so the host can open language setup.
 
 ## Setup, controls, and bounded work
 
-`MTSetupController` provides first-run and on-demand settings. `MTAppManagement` queries registration and model availability, manages the known per-user LaunchAgent without Python, and confirms the exact app path before uninstall. Mail's enabled checkbox still needs user confirmation. Lifecycle management refuses Downloads/translocated paths.
+`MTSetupController` provides first-run and on-demand settings. `MTAppManagement` queries registration and model availability, manages the known per-user LaunchAgent without Python, and confirms the exact app path before uninstall. Mail's enabled checkbox still needs user confirmation. Lifecycle management refuses Downloads/translocated paths. During first-run setup the lifecycle option is pre-checked; completing setup installs the watcher, and an explicit uncheck completes setup without it.
 
 The host persists `MTAutomaticTranslationEnabled` (default true). Pause cancels automatic work and keeps manual translation/cached switching available. The menu can cancel a running task or retry the exact last failed cached message. Error icons and tooltips expose failure; no mail content is logged.
 
-`MTProcessRunner` handles nonblocking stdin/stdout, a 120-second translation deadline, an 8 MiB output cap, cancellation, and TERM→KILL escalation. Normal app shutdown also synchronously stops owned runners. Native language preparation has a separate 15-minute download window. Automatic watcher launches pass `--mail-session`; manual launches can retain setup while Mail is closed.
+`MTProcessRunner` handles nonblocking stdin/stdout, a 120-second translation deadline, an 8 MiB output cap, cancellation, and TERM→KILL escalation. Normal app shutdown also synchronously stops owned runners. Native language preparation has a separate 15-minute download window. A launch with `--mail-session` exits immediately if Mail is already gone; a manual launch with Mail closed stays available for setup.
 
 ## Original and translated views
 
@@ -49,9 +50,11 @@ Mail can restore a message before its MIME data is available, and it can leave a
 
 ## Lifecycle and process boundaries
 
-The optional per-user LaunchAgent runs `MailTransLifecycle`, an invisible watcher using KVO on `NSWorkspace.runningApplications`. It observes application state rather than polling email or reading message content.
+The host owns its own lifetime. On launch it observes `NSWorkspace.runningApplications`; when Mail is no longer running it waits a short grace period, re-checking that Mail is still gone and that no settings window is visible, then terminates normally. A Mail-driven exit does not write the manual-quit suppression that would block the next session. A host opened manually while Mail is already closed stays running so setup can finish, and the next Mail exit still ends that session.
 
-Session identity uses Mail's process ID and launch time. Manual quit suppresses relaunch in that session; a new Mail session resets it. Async state transitions and launch callbacks are serialized on the main thread, including waiting for an old host to finish quitting before launching a replacement.
+The optional per-user LaunchAgent runs `MailTransLifecycle`, an invisible watcher using KVO on `NSWorkspace.runningApplications`. It observes application state rather than polling email or reading message content. It starts the host when Mail starts, including at login, but the host's exit logic does not depend on it, so a missing or disabled watcher cannot leave a resident menu-bar process behind. A pending request recorded by the extension is picked up when the host next runs.
+
+Session identity uses Mail's process ID and launch time. Manual quit suppresses watcher relaunch in that session; a new Mail session resets it. Async state transitions and launch callbacks are serialized on the main thread, including waiting for an old host to finish quitting before launching a replacement.
 
 The host and helper share preferences through a common factory: the current app's own domain uses `standardUserDefaults`, and other contexts use a suite. A bundled app, nested helper, and CLI are tested as real separate processes; an unbundled single-process fixture is insufficient to verify this behavior.
 
@@ -61,9 +64,9 @@ Sources live under [`Sources/`](../Sources/). Bundle identifiers and other inter
 
 | File | Responsibility |
 | --- | --- |
-| `ProbeApp.m` | Menu bar UI, language detection, automatic queue, worker calls, view switching, model preparation, and Mail refresh |
-| `ProbeExtension.m` | MailKit reading extension, original preservation, reading content, and host notifications |
-| `MIMECore.h` / `MIMECore.m` | MIME/HTML parsing, text selection, controls, cache, request invalidation, and queue |
+| `ProbeApp.m` | Menu bar UI, pending-request queue, Mail-following lifetime, worker calls, view switching, model preparation, and Mail refresh |
+| `ProbeExtension.m` | MailKit reading extension, original preservation, reading content, pending requests, and host notifications |
+| `MIMECore.h` / `MIMECore.m` | MIME/HTML parsing, text selection, controls, cache, pending requests, request invalidation, and queue |
 | `TranslationProvider.swift` | Provider protocol and JSON input/output types |
 | `TranslationWorker.swift` | Apple on-device engine and provider registry |
 | `LanguageSetup.swift` | Native language-model preparation UI |
