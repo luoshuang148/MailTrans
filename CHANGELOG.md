@@ -2,8 +2,11 @@
 
 User-facing changes are listed below. Version numbers describe application builds; they do not imply a published binary release. See [Git history](https://github.com/luoshuang148/MailTrans/commits/main/) for implementation details.
 
-## Unreleased — Follow Mail, do not linger
+## Unreleased — Keyboard switching and Mail lifecycle
 
+- Press **Control–Command–T** in the Mail viewer to switch between the original and the Chinese translation. The reading pane no longer contains injected buttons. macOS may ask for Automation permission on first use.
+
+在 Mail 阅读窗口中按 **⌃⌘T** 切换原文和中文译文。正文按钮已移除，首次使用时系统可能询问自动化权限。
 - The menu bar host now follows Mail by itself. When Mail quits it waits briefly, re-checks, and exits unless the settings window is still open. A Mail-driven exit does not suppress the next Mail launch. A host opened manually while Mail is closed stays running so setup can finish; the next Mail exit still ends that session.
 - First-run setup pre-checks **随“邮件”自动启动和退出** (recommended) and installs the watcher when setup completes. A watcher failure keeps the setup window open with the error instead of silently finishing. Closing setup re-checks the lifecycle immediately.
 - The extension now records a content-free `<key>.pending` request (detected language code and timestamp) for untranslated English messages. Automatic translation therefore survives the host not being resident when Mail renders a message, including the first message after a Mail launch.

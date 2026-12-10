@@ -26,14 +26,12 @@
       <text x="692" y="259" font-size="23" font-weight="650" fill="#0f172a">周四研讨会简报</text>
       <text x="692" y="291" font-size="15" fill="#475569">研讨会已改至周四上午。</text>
       <text x="692" y="316" font-size="15" fill="#475569">请携带修订后的日程安排。</text>
-      <rect x="983" y="182" width="137" height="27" rx="6" fill="#eff6ff"/>
-      <text x="1051" y="201" text-anchor="middle" font-size="13" fill="#2563eb">显示原文 ↗</text>
       <rect x="692" y="341" width="424" height="49" rx="7" fill="#eff6ff"/>
       <text x="708" y="371" font-size="15" fill="#1e40af">周四 10:30 · 3 号会议室</text>
     </g>
     <path d="M560 292h77m-12-12 12 12-12 12" stroke="url(#line)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     <text x="600" y="330" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">LOCAL</text>
-    <text x="56" y="457" font-size="14" fill="#475569">Built for Apple Mail · Layout-aware · One-click original</text>
+    <text x="56" y="457" font-size="14" fill="#475569">Built for Apple Mail · Layout-aware · ⌃⌘T to switch views</text>
     <text x="1144" y="457" text-anchor="end" font-size="12" fill="#64748b">Illustration · Synthetic content · Not a screenshot</text>
   </g>
 </svg>

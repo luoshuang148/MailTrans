@@ -1,4 +1,4 @@
-在 Apple Mail 里一键把英文邮件译成中文。<br>
+在 Apple Mail 里按 ⌃⌘T 切换原文和中文译文。<br>
 翻译使用 Apple 本机模型，邮件正文不发送到云翻译 API。<br>
 [简体中文说明 → README.zh-CN.md](README.zh-CN.md)
 
@@ -26,6 +26,8 @@ MailTrans translates email body text into **Simplified Chinese** inside Apple Ma
 > **Development pre-release.** Download the app ZIP and SHA-256 checksum from [v0.11.1](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.1), or build from source. The app is ad-hoc signed and **not notarized**; macOS may block downloaded copies. Tested locally on Apple Silicon / macOS 26.4. Independent Mac installation remains unverified. See the [setup guide](docs/getting-started.md) and [compatibility checklist](docs/compatibility.md).
 
 **Version status:** source **0.11.2 / build 13**; downloadable development pre-release **0.11.1 / build 12**. These are distinct; 0.11.2 has not been published. [0.11.2 release draft](docs/release-notes-v0.11.2.md).
+
+The keyboard shortcut is available in the current source build. The downloadable v0.11.1 still uses inline controls.
 
 ## 为什么是 MailTrans / Why MailTrans
 

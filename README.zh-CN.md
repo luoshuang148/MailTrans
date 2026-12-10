@@ -1,4 +1,4 @@
-在 Apple Mail 里一键把英文邮件译成中文。<br>
+在 Apple Mail 里按 ⌃⌘T 切换原文和中文译文。<br>
 翻译使用 Apple 本机模型，邮件正文不发送到云翻译 API。<br>
 [简体中文说明 → README.zh-CN.md](README.zh-CN.md)
 
@@ -26,6 +26,8 @@ MailTrans 在 Apple Mail 的阅读位置将邮件正文翻译为**简体中文**
 > **开发预发布版。** 可从 [v0.11.1](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.1) 下载应用 ZIP 与 SHA-256 校验文件，或从源码构建。应用为临时签名，**未经公证**，macOS 可能阻止下载副本。已在 Apple Silicon / macOS 26.4 本地验证，其他独立 Mac 的安装尚未验证。详见[安装指南](docs/getting-started.zh-CN.md)及[兼容性清单](docs/compatibility.md)。
 
 **版本状态：** 源码为 **0.11.2 / build 13**；可下载安装包为 **0.11.1 / build 12**。0.11.2 尚未发布，[发布草稿](docs/release-notes-v0.11.2.md)。
+
+快捷键已加入当前源码构建。可下载的 v0.11.1 仍使用正文按钮。
 
 ## 功能
 
