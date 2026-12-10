@@ -11,7 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(readonly,copy) NSArray<NSString *> *texts;
 + (nullable instancetype)messageWithData:(NSData *)data;
 + (NSString *)keyForData:(NSData *)data;
-- (nullable NSData *)renderTranslations:(nullable NSArray<NSString *> *)translations includeControls:(BOOL)controls;
+- (nullable NSData *)renderTranslations:(nullable NSArray<NSString *> *)translations;
 - (NSString *)bodyTextForLanguageRecognition;
 @end
 
@@ -21,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)isValidKey:(NSString *)key;
 - (BOOL)rememberMessage:(MTMessage *)message;
 - (BOOL)rememberMessage:(MTMessage *)message changed:(nullable BOOL *)changed;
+- (nullable NSString *)translationKeyForMessageID:(NSString *)messageID;
 - (nullable NSString *)subjectForKey:(NSString *)key;
 - (BOOL)hasSourceForKey:(NSString *)key;
 - (BOOL)hasTranslatableSourceForKey:(NSString *)key;

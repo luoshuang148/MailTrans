@@ -38,7 +38,7 @@ For an existing installation, follow [Update](#update) first.
 3. First-run **MailTrans 设置** (Setup) works even with Mail closed. Use **打开“邮件”** to open Mail, then go to **Mail → Settings → Extensions** and enable **MailTrans**. The setup registration check cannot prove that Mail's enable checkbox is on; confirm it there.
 4. Check the English→Chinese model status. **准备英中语言包** opens Apple's native model preparation; initial preparation may require a download. Cancelling preserves the original message.
 5. Leave **随“邮件”自动启动和退出** checked (recommended), or uncheck it if you prefer to launch MailTrans yourself. The option installs only MailTrans's per-user watcher and does not need Python. Click **完成设置** to finish. Reopen this window anytime through **设置与帮助…** in the menu bar.
-6. Use **打开示例邮件** to confirm the original is shown first, then click **翻译为中文** to check the translation, **显示原文**, and the table, embedded image, and link in both views. Exact wording can vary with Apple's model.
+6. Use **打开示例邮件** to check the sample layout. Select one English message in the Mail viewer, then press **Control–Command–T** to show Chinese and press it again to restore the original. Allow MailTrans to control Mail if macOS prompts on first use.
 
 If the installed extension is missing, an advanced registration check is:
 
@@ -49,16 +49,13 @@ codesign --verify --deep --strict '/Applications/MailTrans.app'
 
 Restart Mail and confirm the extension checkbox afterward. Ad-hoc signature verification does not replace notarization or cross-machine testing.
 
-MailKit's permission dialog may mention reading all email and modifying outgoing messages. MailTrans implements reading-view translation; it does not send/forward messages or rewrite mailbox originals. It does not require Accessibility, AppleScript automation, or Full Disk Access.
+MailKit's permission dialog may mention reading all email and modifying outgoing messages. MailTrans implements reading-view translation; it does not send/forward messages or rewrite mailbox originals. It does not require Accessibility or Full Disk Access.
 
 ## Everyday use
 
-- **English message:** opens in the original view while a Chinese translation is prepared in the background. Click **翻译为中文** to view it; a prepared translation switches immediately from cache.
-- **Chinese translation:** **显示原文** switches to the original, retaining its content and a separate control strip.
-- **Original view:** **翻译为中文** switches back. Choosing the original prevents a pending automatic result from replacing it during the cache's lifetime.
-- **Switching refresh:** Mail may briefly redraw the reading view on refresh. A prepared translation does not rerun the model.
-- **Original Chinese message:** stays untouched, with no injected controls. Detection uses body text, including a conservative rule for Chinese-first replies.
-- **Other source languages:** click **翻译为中文** manually; support depends on Apple's available language pair.
+- **Switch between the original and translation:** Select one message in the Mail viewer with the preview pane open and press **⌃⌘T (Control–Command–T)**. A prepared translation comes from cache. Switching back restores Mail’s original reading view.
+- **Automation permission:** If you declined the initial prompt, allow MailTrans to control Mail in **System Settings → Privacy & Security → Automation**. The shortcut is active when Mail is in front.
+- **Other languages:** Mail displays messages originally in Chinese as received. For other languages, translation depends on the available Apple language pair.
 - **Automatic translation:** toggle **自动翻译英文邮件** in the menu. This defaults to on, remembers your choice, and keeps manual translation and cached switching available while paused.
 - **Cancel/retry:** **取消当前翻译** cancels the running translation; **重试上次失败的邮件** retries that exact cached message. An expired cache asks you to reopen the message. Translation workers time out after 120 seconds and keep the original.
 - **Status:** the menu and hover text show the last failure reason, error code and time; **忽略上次失败提示** clears only the warning. A successful retry or cache clearing also clears it. For diagnosis, run `log show --last 1h --predicate 'subsystem == "local.codex.mailtranslationprobe" AND category == "translation"'` in Terminal. Pause uses a pause icon. Other menu actions clear cache, reload the visible Mail message, open **设置与帮助…**, or quit.
@@ -142,7 +139,7 @@ This does not remove mailbox messages or Apple language models.
 | Warning icon without a visible cause | Open the menu and read **上次失败：…** with its code and time. Retry the exact message or dismiss the warning. The same details are written to the `translation` `os_log` category without message content. |
 | A signature error mentions FinderInfo/resource forks | Build outside iCloud/other synchronized folders and copy a fresh build. The build removes only signing-incompatible metadata from generated bundles; synchronized folders can add it again. Re-run signature verification. |
 | macOS blocks the app | This is an ad-hoc signed development build, not a notarized distribution. Include the exact warning and environment in a compatibility report. |
-| No translation button on a Chinese email | Expected: original Chinese bodies bypass the extension, including Chinese-first replies with English quotes or signatures. |
+| The shortcut does not switch the translation | In the Mail viewer, select one message with the preview pane open. Check MailTrans’s Automation permission and extension status. |
 | Missing remote images | Check Mail's own remote-content settings and the image source. MailTrans does not override those settings. |
 | Watcher is running after quitting Mail | Expected: the invisible watcher waits for the next Mail launch. Use `disable` to remove it. |
 | MailTrans stays stopped after manual quit | Expected for the current Mail session. Open MailTrans manually or quit and relaunch Mail. |

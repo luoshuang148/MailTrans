@@ -37,9 +37,9 @@ MailTrans translates email body text into **Simplified Chinese** inside Apple Ma
 
 | Feature | What to expect |
 | --- | --- |
-| Automatic English → Chinese | Open an English email; translation runs in the background and the original stays visible until you click **翻译为中文**. |
-| One-click original | **显示原文** shows the original; **翻译为中文** returns to the translation. Cached translations switch without running the model again. |
-| Chinese stays untouched | Original Simplified and Traditional Chinese emails receive no translation controls or replacement content. Chinese-first replies are preserved even with English signatures or quotes. |
+| Automatic English → Chinese | Open an English email; translation runs in the background and the original stays visible until you press **⌃⌘T**. |
+| Keyboard switching | With one message selected in the Mail viewer, **Control–Command–T** switches between the original and Chinese. The first use may ask for Automation permission. |
+| Chinese stays untouched | Original Simplified and Traditional Chinese emails stay as displayed by Mail. Chinese-first replies are preserved even with English signatures or quotes. |
 | Layout preservation | Keeps HTML structure, tables, links, inline images, and attachment bytes where supported. Translated text can naturally change wrapping and column widths. |
 | On-device translation | Uses Apple Translation with downloaded language models; there is no cloud translation provider or automatic cloud fallback. |
 | Menu bar controls and setup | Pause automatic translation, cancel a task, retry the last failure, and open setup/help. The app follows Mail on its own and exits shortly after Mail quits; a recommended watcher also starts it with Mail. |
@@ -68,7 +68,7 @@ Follow the [installation guide](docs/getting-started.md#install-and-enable) to p
 
 1. A **MailKit reading extension** receives a message and preserves its original MIME content in a temporary local cache. For untranslated English mail it also records a small, content-free request so the work survives if the background app is not running. Original Chinese messages bypass this path.
 2. The **menu bar app** picks up recorded requests and sends translatable body text to a **Swift translation worker** using Apple's on-device Translation framework.
-3. The extension shows the translated reading content on demand. **显示原文** restores the original content with a separate control strip; MailTrans does not write changes back to the mailbox.
+3. The extension shows the translated reading content on demand. Press **⌃⌘T** again to return to Mail’s original reading view.
 
 See [architecture and source map](docs/architecture.md) for MIME handling, pending requests, request cancellation, and the Mail-following lifecycle.
 

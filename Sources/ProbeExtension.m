@@ -26,20 +26,6 @@ static void MTRecordDecodeEvent(NSString *result, NSString *reason) {
 @implementation MailTranslationProbeExtension
 - (NSURL *)cacheRoot {return [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches/MailTranslation"] isDirectory:YES];}
 - (id<MEMessageSecurityHandler>)handlerForMessageSecurity { return self; }
-- (NSData *)originalViewForMessage:(MTMessage *)message {
-    static NSCache<NSString *, NSData *> *views;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        views = [NSCache new];
-        views.countLimit = 4;
-        views.totalCostLimit = 32 * 1024 * 1024;
-    });
-    NSData *view = [views objectForKey:message.key];
-    if (view) return view;
-    view = [message renderTranslations:nil includeControls:YES];
-    if (view) [views setObject:view forKey:message.key cost:view.length];
-    return view;
-}
 - (MEDecodedMessage *)decodedMessageForMessageData:(NSData *)data {
     if (!data.length) { MTRecordDecodeEvent(@"incomplete", @"empty"); return nil; }
     // Switching to an already-active translation must not re-parse MIME or
@@ -98,14 +84,11 @@ static void MTRecordDecodeEvent(NSString *result, NSString *reason) {
         requested = [cache markPendingForKey:message.key language:sourceLanguage];
     }
     NSData *display = [cache displayForKey:message.key];
-    if (!display) display = [self originalViewForMessage:message];
     if (changed || requested) {
         [NSDistributedNotificationCenter.defaultCenter postNotificationName:@"local.codex.mailtranslationprobe.cacheChanged" object:nil userInfo:nil deliverImmediately:YES];
     }
-    // Original mode adds an independent inline control part around unchanged source MIME.
-    if (!display) { MTRecordDecodeEvent(@"incomplete", @"render"); return nil; }
-    MTRecordDecodeEvent(@"handled", @"rendered");
-    return [self decodedMessageWithDisplay:display];
+    MTRecordDecodeEvent(@"handled", display ? @"active" : @"original");
+    return display ? [self decodedMessageWithDisplay:display] : nil;
 }
 - (MEDecodedMessage *)decodedMessageWithDisplay:(NSData *)display {
     MEMessageSecurityInformation *security = [[MEMessageSecurityInformation alloc]

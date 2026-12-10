@@ -21,7 +21,7 @@ flowchart LR
 
 Original Simplified and Traditional Chinese bodies bypass cache reads/writes and host notifications. Detection uses visible body text, with a conservative Chinese-first-paragraph rule for replies containing English signatures or quotes.
 
-For an untranslated English message the extension also writes a small `<key>.pending` marker containing only the detected language code and a modification time. This lets an automatic request survive the host not being resident when Mail renders the message. The host consumes pending requests in newest-first order, starts at most one translation at a time, and ignores non-English codes. Requests expire with the 30-minute cache lifetime and are removed once a translation is stored, the original is explicitly chosen, the message metadata is gone, or the cache is cleared. Other supported languages use the manual body control. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented. Per-segment language detection groups text by source language; segments whose language pair is installed are translated, while missing or unsupported pairs keep their original text with an inline note such as `〔原文保留：需要法语→中文语言包〕`. Only when no segment of a message is translatable does the worker report `model_missing` / `unsupported_language`, so the host can open language setup.
+For an untranslated English message the extension also writes a small `<key>.pending` marker containing only the detected language code and a modification time. This lets an automatic request survive the host not being resident when Mail renders the message. The host consumes pending requests in newest-first order, starts at most one translation at a time, and ignores non-English codes. Requests expire with the 30-minute cache lifetime and are removed once a translation is stored, the original is explicitly chosen, the message metadata is gone, or the cache is cleared. Other supported languages use the keyboard shortcut. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented. Per-segment language detection groups text by source language; segments whose language pair is installed are translated, while missing or unsupported pairs keep their original text with an inline note such as `〔原文保留：需要法语→中文语言包〕`. Only when no segment of a message is translatable does the worker report `model_missing` / `unsupported_language`, so the host can open language setup.
 
 ## Setup, controls, and bounded work
 
@@ -36,9 +36,9 @@ The host persists `MTAutomaticTranslationEnabled` (default true). Pause cancels 
 `MIMECore` handles MIME structure, transfer encoding, character sets, visible HTML text, and temporary message state. A SHA-256 content key isolates each message.
 
 - Translated content replaces selected visible text while retaining supported structure, links, image data, and attachments.
-- Original display wraps the intact original MIME package with a separate HTML control part. It does not rebuild original body or attachment bytes, or write back to the mailbox.
-- Automatic translation caches the translated reading view without activating it. The original remains visible until an explicit **翻译为中文** click; separate cache markers record an original choice, a translatable source, and an activated translation.
-- **显示原文** activates the original view and invalidates queued or active results for that message, while retaining any completed translation for a later cached switch. Clear-cache and app-exit paths invalidate requests, preventing late results from restoring discarded translations.
+- In original mode, the extension hands rendering back to Mail. Translated MIME contains only translated message content.
+- The host registers **Control–Command–T** while Mail is in front. It uses macOS Automation to read the selected message’s Message-ID from the front Mail viewer. The cache matches its digest to a unique eligible message key; missing or ambiguous selections are ignored.
+- Automatic translation caches the translated reading view without activating it. The shortcut activates the cached translation or starts a manual request. A second press restores the native original view while retaining the translation in cache.
 - An already-active cached translation bypasses MIME parsing and language detection when Mail requests the reading view again. Mail still controls the reading-view reload itself, which can cause a brief redraw.
 - Both views defer remote-content handling to Mail. No plugin-specific extra remote-image block is applied.
 
@@ -66,7 +66,7 @@ Sources live under [`Sources/`](../Sources/). Bundle identifiers and other inter
 | --- | --- |
 | `ProbeApp.m` | Menu bar UI, pending-request queue, Mail-following lifetime, worker calls, view switching, model preparation, and Mail refresh |
 | `ProbeExtension.m` | MailKit reading extension, original preservation, reading content, pending requests, and host notifications |
-| `MIMECore.h` / `MIMECore.m` | MIME/HTML parsing, text selection, controls, cache, pending requests, request invalidation, and queue |
+| `MIMECore.h` / `MIMECore.m` | MIME/HTML parsing, text selection, cache, pending requests, request invalidation, and queue |
 | `TranslationProvider.swift` | Provider protocol and JSON input/output types |
 | `TranslationWorker.swift` | Apple on-device engine and provider registry |
 | `LanguageSetup.swift` | Native language-model preparation UI |
@@ -89,10 +89,9 @@ Sources live under [`Sources/`](../Sources/). Bundle identifiers and other inter
 | Host bundle ID | `local.codex.mailtranslationprobe` |
 | Extension bundle ID | `local.codex.mailtranslationprobe.extension` |
 | Watcher LaunchAgent | `local.codex.mailtranslationprobe.lifecycle` |
-| Body-control URL scheme | `mailtranslationprobe` |
 | Implemented translation provider | `apple-local` |
 
-Body-control URLs use strictly validated actions and a 64-character SHA-256 message key. Changes to IDs, cache structure, or control URLs need a migration plan.
+The cache uses a 64-character SHA-256 message key. New translations use a versioned cache filename so earlier rendered views with buttons are ignored.
 
 ## Validation and history
 

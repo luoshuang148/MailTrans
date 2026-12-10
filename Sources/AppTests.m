@@ -27,7 +27,6 @@
 @property NSUInteger reloadCalls;
 @end
 @implementation UIProbe
--(void)activateMail{}
 -(void)reloadMail{self.reloadCalls++;}
 -(BOOL)extensionProcessRunning{return YES;}
 -(void)showSetup{self.setupCalls++;}
@@ -93,14 +92,18 @@ int main(void) {@autoreleasepool {
  automatic.workerResult=@{@"provider":@"apple-local",@"errorCode":@"model_missing",@"source":@"fr",@"target":@"zh-Hans",@"message":@"需要本地语言包。"};
  [automatic translateKey:existingKey automatic:YES];deadline=[NSDate dateWithTimeIntervalSinceNow:2];
  while(automatic.busy&&[deadline timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
- if(![automatic.statusText containsString:@"翻译为中文"]||[automatic.statusText containsString:@"英中语言包"]){fputs("FAIL: missing non-English quoted-language model must direct to correct manual setup action\n",stderr);okay=NO;}
+ if(![automatic.statusText containsString:@"⌃⌘T"]||[automatic.statusText containsString:@"英中语言包"]){fputs("FAIL: missing non-English quoted-language model must direct to correct manual setup action\n",stderr);okay=NO;}
  NSData *cachedChinese=[@"Cached Chinese MIME display" dataUsingEncoding:NSUTF8StringEncoding];
- [automatic.cache setDisplay:cachedChinese forKey:existingKey];[automatic.cache restoreKey:existingKey];
- [automatic translateKey:existingKey];
- if(automatic.busy||![[automatic.cache displayForKey:existingKey]isEqual:cachedChinese]){fputs("FAIL: switching back to Chinese must reuse existing translation immediately\n",stderr);okay=NO;}
- [automatic.cache restoreKey:existingKey];automatic.busy=YES;
- [automatic translateKey:existingKey];
- if(!automatic.busy||![[automatic.cache displayForKey:existingKey]isEqual:cachedChinese]){fputs("FAIL: cached switching must work while another translation is busy\n",stderr);okay=NO;}
+ [automatic.cache setDisplay:cachedChinese forKey:existingKey];
+ [automatic toggleTranslationForKey:existingKey];
+ if([automatic.cache displayForKey:existingKey]||![automatic.cache hasStoredDisplayForKey:existingKey]){
+  fputs("FAIL: the shortcut must restore the original and keep the translation cached\n",stderr);okay=NO;
+ }
+ automatic.busy=YES;
+ [automatic toggleTranslationForKey:existingKey];
+ if(!automatic.busy||![[automatic.cache displayForKey:existingKey]isEqual:cachedChinese]){
+  fputs("FAIL: the shortcut must reuse a cached translation while another translation is busy\n",stderr);okay=NO;
+ }
  automatic.busy=NO;
  NSString *evictedKey=[@"b" stringByPaddingToLength:64 withString:@"b" startingAtIndex:0];
  NSUUID *late=[automatic.gate beginKey:evictedKey];automatic.workingKey=evictedKey;

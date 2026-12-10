@@ -49,7 +49,7 @@ static NSString *DecodeHeader(NSString *s){
 @property BOOL protectedContent,malformed,chosen;
 +(instancetype)parse:(NSData *)d depth:(NSUInteger)depth;
 -(NSArray<MTPart*>*)leaves;
--(NSData*)render:(NSArray*)translations cursor:(NSUInteger*)cursor key:(NSString*)key controls:(BOOL)controls;
+-(NSData*)render:(NSArray*)translations cursor:(NSUInteger*)cursor;
 @end
 
 static void Collect(xmlNodePtr node,NSMutableArray *nodes,NSMutableArray *texts,BOOL languageRecognition){
@@ -74,19 +74,7 @@ static void Collect(xmlNodePtr node,NSMutableArray *nodes,NSMutableArray *texts,
  }
 }
 static htmlDocPtr HTML(NSString *s){NSData *d=[s dataUsingEncoding:NSUTF8StringEncoding];return htmlReadMemory(d.bytes,(int)d.length,NULL,"UTF-8",HTML_PARSE_NONET|HTML_PARSE_RECOVER|HTML_PARSE_NOERROR|HTML_PARSE_NOWARNING|HTML_PARSE_NODEFDTD);}
-static xmlNodePtr Find(xmlNodePtr n,const char *name){for(;n;n=n->next){if(n->type==XML_ELEMENT_NODE&&!xmlStrcasecmp(n->name,BAD_CAST name))return n;xmlNodePtr c=Find(n->children,name);if(c)return c;}return NULL;}
 static NSData *Serialize(htmlDocPtr doc){xmlChar *b=NULL;int count=0;htmlDocDumpMemory(doc,&b,&count);NSData *d=b?[NSData dataWithBytes:b length:count]:nil;if(b)xmlFree(b);return d;}
-static void Controls(htmlDocPtr doc,NSString *key,BOOL translated){
- xmlNodePtr body=Find(xmlDocGetRootElement(doc),"body");if(!body)return;
- xmlNodePtr bar=xmlNewNode(NULL,BAD_CAST "div");xmlNewProp(bar,BAD_CAST "id",BAD_CAST "mail-translation-controls");
- xmlNewProp(bar,BAD_CAST "style",BAD_CAST "font-family:-apple-system,sans-serif;font-size:13px;line-height:1.8;padding:10px 14px;margin:0 0 16px;border:1px solid #aab5c3;border-radius:8px;background:#eef3fa;color:#27354b;");
- NSArray *pair=translated?@[@"restore",@"显示原文"]:@[@"translate",@"翻译为中文"];
- {
-  xmlNodePtr a=xmlNewChild(bar,NULL,BAD_CAST "a",BAD_CAST[pair[1]UTF8String]);NSString *url=[NSString stringWithFormat:@"mailtranslationprobe://%@/%@",pair[0],key];
-  xmlNewProp(a,BAD_CAST "href",BAD_CAST url.UTF8String);xmlNewProp(a,BAD_CAST "style",BAD_CAST "color:#2258a6;text-decoration:underline;margin-right:16px;");xmlAddChild(bar,xmlNewText(BAD_CAST "  "));
- }
- if(body->children)xmlAddPrevSibling(body->children,bar);else xmlAddChild(body,bar);
-}
 @implementation MTPart
 +(instancetype)parse:(NSData*)d depth:(NSUInteger)depth{
  MTPart *p=[MTPart new];p.raw=d;p.chunks=[NSMutableArray new];p.segments=[NSMutableArray new];
@@ -142,22 +130,20 @@ static void Controls(htmlDocPtr doc,NSString *key,BOOL translated){
  NSString *b64=[content base64EncodedStringWithOptions:0];for(NSUInteger i=0;i<b64.length;i+=76)[out appendFormat:@"%@%@",[b64 substringWithRange:NSMakeRange(i,MIN(76,b64.length-i))],self.newline];
  return [out dataUsingEncoding:NSISOLatin1StringEncoding];
 }
--(NSData*)render:(NSArray*)translations cursor:(NSUInteger*)cursor key:(NSString*)key controls:(BOOL)controls{
- if(self.chunks.count){NSMutableData *d=self.header.mutableCopy;[d appendData:[[self.newline stringByAppendingString:self.newline]dataUsingEncoding:NSUTF8StringEncoding]];for(id c in self.chunks){NSData *v=[c isKindOfClass:MTPart.class]?[c render:translations cursor:cursor key:key controls:controls]:c;if(!v)return nil;[d appendData:v];}return d;}
- if(!self.chosen||(!translations&&!controls))return self.raw;
+-(NSData*)render:(NSArray*)translations cursor:(NSUInteger*)cursor{
+ if(self.chunks.count){NSMutableData *d=self.header.mutableCopy;[d appendData:[[self.newline stringByAppendingString:self.newline]dataUsingEncoding:NSUTF8StringEncoding]];for(id c in self.chunks){NSData *v=[c isKindOfClass:MTPart.class]?[c render:translations cursor:cursor]:c;if(!v)return nil;[d appendData:v];}return d;}
+ if(!self.chosen)return self.raw;
  if([self.type isEqual:@"text/html"]){
   htmlDocPtr doc=HTML(self.text);if(!doc)return nil;NSMutableArray *nodes=[NSMutableArray new],*texts=[NSMutableArray new];Collect(xmlDocGetRootElement(doc),nodes,texts,NO);
   if(translations)for(NSValue *value in nodes){
    if(*cursor>=translations.count){xmlFreeDoc(doc);return nil;}xmlNodePtr n=value.pointerValue;NSString *old=[NSString stringWithUTF8String:(const char*)n->content]?:@"";NSRange r=[old rangeOfString:Trim(old)];
    NSString *value=[NSString stringWithFormat:@"%@%@%@",[old substringToIndex:r.location],translations[(*cursor)++],[old substringFromIndex:NSMaxRange(r)]];xmlNodeSetContent(n,BAD_CAST value.UTF8String);
   }
-  if(controls)Controls(doc,key,translations!=nil);NSData *out=Serialize(doc);xmlFreeDoc(doc);return out?[self encode:out html:YES]:nil;
+  NSData *out=Serialize(doc);xmlFreeDoc(doc);return out?[self encode:out html:YES]:nil;
  }
  NSString *text=self.text;
  if(translations&&self.segments.count){if(*cursor>=translations.count)return nil;text=translations[(*cursor)++];}
- if(!controls)return [self encode:[text dataUsingEncoding:NSUTF8StringEncoding]html:NO];
- htmlDocPtr doc=HTML(@"<html><body><div style='white-space:pre-wrap;font-family:-apple-system,sans-serif;line-height:1.6'></div></body></html>");
- xmlNodePtr div=Find(xmlDocGetRootElement(doc),"div");xmlNodeSetContent(div,BAD_CAST text.UTF8String);Controls(doc,key,translations!=nil);NSData *out=Serialize(doc);xmlFreeDoc(doc);return out?[self encode:out html:YES]:nil;
+ return [self encode:[text dataUsingEncoding:NSUTF8StringEncoding]html:NO];
 }
 @end
 
@@ -205,10 +191,10 @@ static NSArray *Choose(MTPart *root){
   m.malformed=root.malformed;m.protectedContent=root.protectedContent;
   NSUInteger count=0;for(NSString *s in m.texts)count+=s.length;m.eligible=m.texts.count>0&&m.texts.count<=1024&&count<=200000;return m;
  }
- -(NSData*)renderTranslations:(NSArray*)translations includeControls:(BOOL)controls{
+ -(NSData*)renderTranslations:(NSArray*)translations{
   if(!self.eligible)return nil;if(translations&&(![translations isKindOfClass:NSArray.class]||translations.count!=self.texts.count))return nil;
   for(id v in translations)if(![v isKindOfClass:NSString.class]||[v length]>40000)return nil;
-  if(!translations&&!controls)return self.original;MTPart *root=self.root?:[MTPart parse:self.original depth:0];Choose(root);NSUInteger cursor=0;return [root render:translations cursor:&cursor key:self.key controls:controls];
+  if(!translations)return self.original;MTPart *root=self.root?:[MTPart parse:self.original depth:0];Choose(root);NSUInteger cursor=0;return [root render:translations cursor:&cursor];
  }
  -(NSString*)bodyTextForLanguageRecognition{
   MTPart *root=self.root?:[MTPart parse:self.original depth:0];if(root.malformed||root.protectedContent)return @"";
@@ -230,6 +216,15 @@ static NSArray *Choose(MTPart *root){
 @interface MTCache()
 @property(readwrite,strong)NSURL *root;
 @end
+// Cache only a digest of the Message-ID used to match Mail's selection.
+static NSString *MessageIDHash(NSString *messageID) {
+ NSString *value=Trim(messageID);
+ if([value hasPrefix:@"<"]&&[value hasSuffix:@">"]&&value.length>2)
+  value=[value substringWithRange:NSMakeRange(1,value.length-2)];
+ if(!value.length||value.length>1024||[value rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location!=NSNotFound)return nil;
+ return [MTMessage keyForData:[value dataUsingEncoding:NSUTF8StringEncoding]];
+}
+static NSString *const MTDisplaySuffix=@".display-v2.eml";
 @implementation MTCache
 -(instancetype)initWithRoot:(NSURL*)root{if((self=[super init])){_root=root;[NSFileManager.defaultManager createDirectoryAtURL:root withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700}error:nil];chmod(root.fileSystemRepresentation,0700);}return self;}
 +(BOOL)isValidKey:(NSString*)key{return [key isKindOfClass:NSString.class]&&key.length==64&&[key rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"]invertedSet]].location==NSNotFound;}
@@ -253,7 +248,7 @@ static NSArray *Choose(MTPart *root){
  NSTimeInterval age=NSDate.date.timeIntervalSince1970-[p[@"timestamp"]doubleValue];return age>=-60&&age<=1800?p:nil;
 }
 -(BOOL)write:(NSData*)d url:(NSURL*)url{if(!url||![d writeToURL:url options:NSDataWritingAtomic error:nil])return NO;chmod(url.fileSystemRepresentation,0600);return YES;}
--(void)removeKey:(NSString*)key{for(NSString *s in @[@".source.eml",@".display.eml",@".plist",@".original",@".translated",@".translatable",@".pending"]){NSURL *u=[self path:key suffix:s];if(u)[NSFileManager.defaultManager removeItemAtURL:u error:nil];}}
+-(void)removeKey:(NSString*)key{for(NSString *s in @[@".source.eml",@".display.eml",MTDisplaySuffix,@".plist",@".original",@".translated",@".translatable",@".pending"]){NSURL *u=[self path:key suffix:s];if(u)[NSFileManager.defaultManager removeItemAtURL:u error:nil];}}
 -(NSArray*)recentMessages{
  @synchronized(MTCache.class){
   NSMutableArray *items=[NSMutableArray new];
@@ -262,7 +257,7 @@ static NSArray *Choose(MTPart *root){
    NSDictionary *meta=[self metadata:key];if(!meta){[self removeKey:key];continue;}
    BOOL source=[self hasFile:[self path:key suffix:@".source.eml"] maxSize:16*1024*1024];
    BOOL original=source&&[self hasFile:[self path:key suffix:@".original"] maxSize:4096];
-   BOOL display=source&&[self hasFile:[self path:key suffix:@".display.eml"] maxSize:16*1024*1024];
+   BOOL display=source&&[self hasFile:[self path:key suffix:MTDisplaySuffix] maxSize:16*1024*1024];
    [items addObject:@{@"key":key,@"subject":meta[@"subject"],@"timestamp":meta[@"timestamp"],@"translated":@(display),@"original":@(original)}];
   }
   [items sortUsingComparator:^NSComparisonResult(NSDictionary*a,NSDictionary*b){return [b[@"timestamp"]compare:a[@"timestamp"]];}];
@@ -280,9 +275,9 @@ static NSArray *Choose(MTPart *root){
    if(changed)*changed=YES;
   }
   NSTimeInterval now=NSDate.date.timeIntervalSince1970;
-  if(!meta||now-[meta[@"timestamp"]doubleValue]>=60){
+  if(!meta||![meta[@"messageIDHash"] isKindOfClass:NSString.class]||now-[meta[@"timestamp"]doubleValue]>=60){
    NSString *subject=m.subject.length>300?[m.subject substringToIndex:300]:m.subject;
-   NSData *data=[NSPropertyListSerialization dataWithPropertyList:@{@"subject":subject,@"timestamp":@(now)}format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+   NSData *data=[NSPropertyListSerialization dataWithPropertyList:@{@"subject":subject,@"timestamp":@(now),@"messageIDHash":MessageIDHash(m.root.fields[@"message-id"])?:@""}format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
    if(![self write:data url:[self path:m.key suffix:@".plist"]])return NO;
    if(changed)*changed=YES;
   }
@@ -290,6 +285,20 @@ static NSArray *Choose(MTPart *root){
  }
 }
 -(BOOL)rememberMessage:(MTMessage*)m{return [self rememberMessage:m changed:NULL];}
+-(NSString*)translationKeyForMessageID:(NSString*)messageID{
+ NSString *hash=MessageIDHash(messageID);
+ if(!hash)return nil;
+ @synchronized(MTCache.class){
+  NSString *match=nil;
+  for(NSDictionary *entry in [self recentMessages]){
+   NSString *key=entry[@"key"];
+   if(![[self metadata:key][@"messageIDHash"]isEqual:hash]||![self hasTranslatableSourceForKey:key])continue;
+   if(match)return nil;
+   match=key;
+  }
+  return match;
+ }
+}
 -(NSString*)subjectForKey:(NSString*)key{return [self metadata:key][@"subject"];}
 -(BOOL)hasSourceForKey:(NSString*)key{return [self metadata:key]!=nil&&[self hasFile:[self path:key suffix:@".source.eml"] maxSize:16*1024*1024];}
 -(BOOL)hasTranslatableSourceForKey:(NSString*)key{return [self hasSourceForKey:key]&&[self hasFile:[self path:key suffix:@".translatable"] maxSize:4096];}
@@ -334,7 +343,7 @@ static NSArray *Choose(MTPart *root){
 -(void)clearPendingForKey:(NSString*)key{
  @synchronized(MTCache.class){NSURL *u=[self path:key suffix:@".pending"];if(u)[NSFileManager.defaultManager removeItemAtURL:u error:nil];}
 }
--(BOOL)hasStoredDisplayForKey:(NSString*)key{return [self hasSourceForKey:key]&&[self hasFile:[self path:key suffix:@".display.eml"] maxSize:16*1024*1024];}
+-(BOOL)hasStoredDisplayForKey:(NSString*)key{return [self hasSourceForKey:key]&&[self hasFile:[self path:key suffix:MTDisplaySuffix] maxSize:16*1024*1024];}
 -(BOOL)hasTranslatedDisplayForKey:(NSString*)key{
  return [self hasStoredDisplayForKey:key]&&[self hasFile:[self path:key suffix:@".translated"] maxSize:4096]&&![self hasFile:[self path:key suffix:@".original"] maxSize:4096];
 }
@@ -349,12 +358,12 @@ static NSArray *Choose(MTPart *root){
 -(NSData*)sourceForKey:(NSString*)key{
  if(![self metadata:key])return nil;NSData *d=[self safeRead:[self path:key suffix:@".source.eml"]];return d&&[[MTMessage keyForData:d]isEqual:key]?d:nil;
 }
--(NSData*)storedDisplayForKey:(NSString*)key{return [self hasSourceForKey:key]?[self safeRead:[self path:key suffix:@".display.eml"]]:nil;}
+-(NSData*)storedDisplayForKey:(NSString*)key{return [self hasSourceForKey:key]?[self safeRead:[self path:key suffix:MTDisplaySuffix]]:nil;}
 -(NSData*)displayForKey:(NSString*)key{return [self hasTranslatedDisplayForKey:key]?[self storedDisplayForKey:key]:nil;}
 -(BOOL)setDisplay:(NSData*)d forKey:(NSString*)key{return [self setDisplay:d forKey:key activate:YES];}
 -(BOOL)setDisplay:(NSData*)d forKey:(NSString*)key activate:(BOOL)activate{
  @synchronized(MTCache.class){
-  if(![self hasSourceForKey:key]||d.length>16*1024*1024||![self write:d url:[self path:key suffix:@".display.eml"]])return NO;
+  if(![self hasSourceForKey:key]||d.length>16*1024*1024||![self write:d url:[self path:key suffix:MTDisplaySuffix]])return NO;
   if(!activate)return YES;
   if(![self write:[@"translated" dataUsingEncoding:NSUTF8StringEncoding] url:[self path:key suffix:@".translated"]])return NO;
   NSURL *marker=[self path:key suffix:@".original"];

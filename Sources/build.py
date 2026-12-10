@@ -67,7 +67,7 @@ def native_test_commands(source, work, sdk, minimum):
     test('process-runner-tests', [src('MTProcessRunner.m'), src('ProcessRunnerTests.m')])
     test('management-tests', management + [src('ManagementTests.m')])
     test('setup-tests', management + [src('SetupTests.m')])
-    test('app-tests', [core, life, *management, src('AppTests.m')])
+    test('app-tests', [core, life, *management, src('AppTests.m'), '-framework', 'Carbon'])
     test('extension-tests', [core, src('ExtensionTests.m')])
     return commands
 
@@ -153,7 +153,7 @@ def write_bundle_plists(app, ext, helper):
         'CFBundleIdentifier': 'local.codex.mailtranslationprobe', 'CFBundleName': 'MailTrans',
         'CFBundleDisplayName': 'MailTrans', 'CFBundleExecutable': 'MailTrans', 'CFBundlePackageType': 'APPL',
         'CFBundleIconFile': 'AppIcon', 'NSHighResolutionCapable': True, 'LSUIElement': True,
-        'CFBundleURLTypes': [{'CFBundleURLName': 'MailTrans', 'CFBundleURLSchemes': ['mailtranslationprobe']}],
+        'NSAppleEventsUsageDescription': 'MailTrans 读取“邮件”当前选中的邮件标识，以便用快捷键切换原文与译文。',
     }))
     plist(ext / 'Contents/Info.plist', dict(common, **{
         'CFBundleIdentifier': 'local.codex.mailtranslationprobe.extension', 'CFBundleName': 'MailTrans',
@@ -256,7 +256,7 @@ def main(argv=None):
             str(SOURCE / 'MTAppManagement.m')]
     run(cc + ['-fapplication-extension', '-Xlinker', '-e', '-Xlinker', '_NSExtensionMain', core,
               str(SOURCE / 'ProbeExtension.m'), '-o', str(ext / 'Contents/MacOS/MailTranslationProbeExtension')])
-    run(cc + host + [str(SOURCE / 'ProbeApp.m'), '-o', str(app / 'Contents/MacOS/MailTrans')])
+    run(cc + host + [str(SOURCE / 'ProbeApp.m'), '-framework', 'Carbon', '-o', str(app / 'Contents/MacOS/MailTrans')])
     run(cc + [life, str(SOURCE / 'LifecycleMain.m'), '-o', str(app / 'Contents/MacOS/MailTransLifecycle')])
     swift = ['/usr/bin/xcrun', 'swiftc', '-parse-as-library', '-sdk', sdk, '-target', 'arm64-apple-macos26.4']
     run(swift + [str(SOURCE / 'TranslationProvider.swift'), str(SOURCE / 'TranslationWorker.swift'),
