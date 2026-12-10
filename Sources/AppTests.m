@@ -18,6 +18,7 @@
 - (NSURL *)cacheURL;
 - (void)attemptDecodeRecovery;
 - (BOOL)hasFreshDecodeMarker;
+- (void)evaluateMailLifetime;
 @end
 @interface UIProbe:ProbeAppDelegate
 @property NSDictionary *workerResult;
@@ -40,6 +41,12 @@
 @implementation ClosedMailProbe
 -(NSString *)mailSessionToken{return @"";}
 @end
+@interface LifetimeProbe:UIProbe
+@property NSString *mailSession;
+@end
+@implementation LifetimeProbe
+-(NSString *)mailSessionToken{return self.mailSession?:@"";}
+@end
 int main(void) {@autoreleasepool {
  [TestApplication sharedApplication];NSUInteger initialWindows=NSApp.windows.count;
  ProbeAppDelegate *delegate=[ProbeAppDelegate new];
@@ -56,9 +63,24 @@ int main(void) {@autoreleasepool {
  BOOL menuOkay=clearFound&&!panelFound;if(!menuOkay)fputs("FAIL: menu bar must offer clear cache without a translation panel\n",stderr);
  BOOL okay=menuOkay;
  NSString *english=@"Content-Type: text/plain; charset=utf-8\r\n\r\nThe workshop has moved to Thursday morning. Please bring the revised schedule for our meeting.";
- NSString *chinese=@"Content-Type: text/plain; charset=utf-8\r\n\r\n这封邮件本来就是中文，不应该自动调用英中翻译。";
- if(![delegate shouldAutoTranslateMessage:[MTMessage messageWithData:[english dataUsingEncoding:NSUTF8StringEncoding]]] || [delegate shouldAutoTranslateMessage:[MTMessage messageWithData:[chinese dataUsingEncoding:NSUTF8StringEncoding]]]){
-  fputs("FAIL: automatic policy must select English and leave Chinese unchanged\n",stderr);okay=NO;
+ MTMessage *englishMail=[MTMessage messageWithData:[english dataUsingEncoding:NSUTF8StringEncoding]];
+ MTMessage *frenchMail=[MTMessage messageWithData:[@"Content-Type: text/plain; charset=utf-8\r\n\r\nLe rendez-vous est reporté à jeudi matin." dataUsingEncoding:NSUTF8StringEncoding]];
+ // Only the extension's durable request drives automatic work; the host no
+ // longer re-parses every cached message on launch or refresh.
+ UIProbe *requests=[UIProbe new];
+ requests.cache=[[MTCache alloc]initWithRoot:[root URLByAppendingPathComponent:@"pending-requests"]];
+ requests.gate=[MTRequestGate new];requests.automaticQueue=[MTTranslationQueue new];requests.statusText=@"";
+ [requests.cache rememberMessage:englishMail];[requests.cache rememberMessage:frenchMail];
+ [requests.cache markPendingForKey:englishMail.key language:@"en"];[requests.cache markPendingForKey:frenchMail.key language:@"fr"];
+ requests.workerResult=@{@"translations":@[@"研讨会已改至周四上午。"]};
+ [requests scheduleAutomaticTranslations];
+ NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:2];
+ while(requests.workerCalls==0&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+ while(requests.busy&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+ if(requests.workerCalls!=1||![requests.cache storedDisplayForKey:englishMail.key]){fputs("FAIL: a recorded English request must be translated without rescanning the cache\n",stderr);okay=NO;}
+ NSArray *remaining=[requests.cache pendingRequests];
+ if([requests.cache displayForKey:frenchMail.key]||remaining.count!=1||![remaining.firstObject[@"key"]isEqual:frenchMail.key]){
+  fputs("FAIL: only English requests start automatic translation and success clears the request\n",stderr);okay=NO;
  }
  UIProbe *automatic=[UIProbe new];automatic.cache=delegate.cache;automatic.gate=[MTRequestGate new];automatic.automaticQueue=[MTTranslationQueue new];
  automatic.statusText=@"";
@@ -66,7 +88,7 @@ int main(void) {@autoreleasepool {
  [automatic.automaticQueue enqueueKey:existingKey];
  [automatic translateKey:[@"a" stringByPaddingToLength:64 withString:@"a" startingAtIndex:0] automatic:YES];
  if(NSApp.windows.count!=initialWindows||!automatic.busy){fputs("FAIL: expired automatic request must drain queue without showing panel\n",stderr);okay=NO;}
- NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:2];
+ deadline=[NSDate dateWithTimeIntervalSinceNow:2];
  while(automatic.busy&&[deadline timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
  automatic.workerResult=@{@"provider":@"apple-local",@"errorCode":@"model_missing",@"source":@"fr",@"target":@"zh-Hans",@"message":@"需要本地语言包。"};
  [automatic translateKey:existingKey automatic:YES];deadline=[NSDate dateWithTimeIntervalSinceNow:2];
@@ -169,12 +191,51 @@ int main(void) {@autoreleasepool {
   fputs("FAIL: setup must remain accessible when Mail is closed\n",stderr);okay=NO;
  }else{
   NSString *suite=[@"local.mailtrans.tests.setup."stringByAppendingString:NSUUID.UUID.UUIDString];
-  ClosedMailProbe *closed=[ClosedMailProbe new];closed.lifecyclePreferences=[[NSUserDefaults alloc]initWithSuiteName:suite];
+  ClosedMailProbe *closed=[ClosedMailProbe new];closed.lifecyclePreferences=[[NSUserDefaults alloc]initWithSuiteName:suite];closed.mailExitGracePeriod=0.01;
   ((TestApplication *)NSApp).terminationRequested=NO;[closed applicationDidFinishLaunching:[NSNotification notificationWithName:NSApplicationDidFinishLaunchingNotification object:NSApp]];
+  [closed evaluateMailLifetime];
+  [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
   if(((TestApplication *)NSApp).terminationRequested||closed.setupCalls!=1){fputs("FAIL: launch without Mail must show setup and remain running\n",stderr);okay=NO;}
+  [closed applicationWillTerminate:[NSNotification notificationWithName:NSApplicationWillTerminateNotification object:NSApp]];
   [closed.cache clear];[closed.lifecyclePreferences removePersistentDomainForName:suite];
   if(closed.statusItem)[NSStatusBar.systemStatusBar removeStatusItem:closed.statusItem];
  }
+ // The host follows Mail by itself instead of lingering after Mail quits.
+ LifetimeProbe *lifetime=[LifetimeProbe new];
+ lifetime.cache=[[MTCache alloc]initWithRoot:[root URLByAppendingPathComponent:@"lifetime"]];
+ lifetime.gate=[MTRequestGate new];lifetime.automaticQueue=[MTTranslationQueue new];
+ lifetime.mailSession=@"test-mail-session";lifetime.mailWasRunning=YES;lifetime.mailExitGracePeriod=0.02;
+ ((TestApplication *)NSApp).terminationRequested=NO;
+ [lifetime evaluateMailLifetime];
+ [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+ if(((TestApplication *)NSApp).terminationRequested){fputs("FAIL: a running Mail session must not end the host\n",stderr);okay=NO;}
+ lifetime.mailSession=@"";
+ [lifetime evaluateMailLifetime];
+ deadline=[NSDate dateWithTimeIntervalSinceNow:1];
+ while(!((TestApplication *)NSApp).terminationRequested&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+ if(!((TestApplication *)NSApp).terminationRequested){fputs("FAIL: the host must exit shortly after Mail quits\n",stderr);okay=NO;}
+ // A settings window still on screen keeps the session alive until it closes.
+ NSString *lifeSuite=[@"local.mailtrans.tests.lifecycle."stringByAppendingString:NSUUID.UUID.UUIDString];
+ LifetimeProbe *visible=[LifetimeProbe new];
+ visible.cache=[[MTCache alloc]initWithRoot:[root URLByAppendingPathComponent:@"lifetime-visible"]];
+ visible.gate=[MTRequestGate new];visible.automaticQueue=[MTTranslationQueue new];
+ visible.mailSession=@"test-mail-session";visible.mailWasRunning=YES;visible.mailExitGracePeriod=0.02;
+ NSUserDefaults *lifePreferences=[[NSUserDefaults alloc]initWithSuiteName:lifeSuite];
+ visible.lifecyclePreferences=lifePreferences;
+ MTSetupController *settings=[[MTSetupController alloc]initWithPreferences:lifePreferences];
+ NSWindow *settingsWindow=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,320,200) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+ settingsWindow.releasedWhenClosed=NO;settings.window=settingsWindow;visible.setupController=settings;
+ [settingsWindow orderFront:nil];
+ ((TestApplication *)NSApp).terminationRequested=NO;visible.mailSession=@"";
+ [visible evaluateMailLifetime];
+ [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+ if(((TestApplication *)NSApp).terminationRequested){fputs("FAIL: visible settings must survive a Mail-driven exit\n",stderr);okay=NO;}
+ [settingsWindow close];[visible evaluateMailLifetime];
+ deadline=[NSDate dateWithTimeIntervalSinceNow:1];
+ while(!((TestApplication *)NSApp).terminationRequested&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+ if(!((TestApplication *)NSApp).terminationRequested){fputs("FAIL: closing settings after Mail quit must end the session\n",stderr);okay=NO;}
+ [visible applicationWillTerminate:[NSNotification notificationWithName:NSApplicationWillTerminateNotification object:NSApp]];
+ [visible.cache clear];[visible.lifecyclePreferences removePersistentDomainForName:lifeSuite];
  // Mail can restore the previous message before its MIME data exists. The
  // host must then reload the visible message until the extension has cached it,
  // instead of waiting for the user to restart Mail.
@@ -196,5 +257,5 @@ int main(void) {@autoreleasepool {
   fputs("FAIL: an extension-handled message must not force another reload\n",stderr);okay=NO;
  }
  if(!okay)return 1;
- puts("PASS: menu-only UI, English automatic policy, language setup guidance, cached switching and safe cache clearing");return 0;
+ puts("PASS: request-driven automatic policy, Mail-following lifecycle, menu-only UI, setup guidance and safe cache clearing");return 0;
 }}

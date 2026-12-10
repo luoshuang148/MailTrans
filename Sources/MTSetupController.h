@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic,copy,nullable) void(^languagePreparationHandler)(void);
 @property(nonatomic,copy,nullable) void(^cacheClearHandler)(void);
 @property(nonatomic,copy,nullable) void(^quitHandler)(void);
+@property(nonatomic,copy,nullable) void(^closeHandler)(void);
 @property(nonatomic,strong) MTAppManagement *management;
 @property(nonatomic,readonly) BOOL needsSetup;
 - (void)showWindow;

@@ -25,6 +25,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)hasSourceForKey:(NSString *)key;
 - (BOOL)hasTranslatableSourceForKey:(NSString *)key;
 - (BOOL)markTranslatableSourceForKey:(NSString *)key;
+- (BOOL)markPendingForKey:(NSString *)key language:(NSString *)language;
+- (NSArray<NSDictionary<NSString *, id> *> *)pendingRequests;
+- (void)clearPendingForKey:(NSString *)key;
 - (BOOL)hasStoredDisplayForKey:(NSString *)key;
 - (BOOL)hasTranslatedDisplayForKey:(NSString *)key;
 - (BOOL)activateStoredDisplayForKey:(NSString *)key;

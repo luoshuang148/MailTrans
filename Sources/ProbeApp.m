@@ -48,7 +48,13 @@ static NSString * const MTLastFailureCacheKey = @"MTLastFailureCacheKey";
 @property BOOL decodeRecoveryInFlight;
 @property BOOL decodeRecoveryRepaired;
 @property NSTimeInterval decodeRecoveryStartedAt;
+@property BOOL mailWasRunning;
+@property BOOL mailExitPending;
+@property BOOL mailObserving;
+@property NSUInteger mailLifetimeGeneration;
+@property NSTimeInterval mailExitGracePeriod;
 @end
+static void *MTMailLifetimeContext=&MTMailLifetimeContext;
 static os_log_t MTDiagnosticLog(void){
     static os_log_t log;
     static dispatch_once_t once;
@@ -102,7 +108,10 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     self.dismissFailureItem.enabled=hasRecord;
 }
 - (void)recordFailure:(NSString *)text key:(NSString *)key code:(NSString *)code {
-    self.hasFailure=YES;
+    // Recoverable translation hiccups are notices, not alarms: keep the menu note without the error icon.
+    static NSSet *softCodes;static dispatch_once_t once;dispatch_once(&once,^{softCodes=[NSSet setWithArray:@[@"model_missing",@"translation_failed",@"cancelled",@"source_missing"]];});
+    BOOL soft=[softCodes containsObject:code];
+    self.hasFailure=!soft;
     self.lastFailedKey=[MTCache isValidKey:key]?key:nil;
     self.lastFailureCode=code.length?code:@"unknown";
     self.lastFailureMessage=text.length?text:@"翻译未完成，原文已保留。";
@@ -117,6 +126,7 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     os_log_error(MTDiagnosticLog(),"translation failed code=%{public}@ cache_key=%{public}@",self.lastFailureCode,MTKeyPrefix(self.lastFailedKey));
     [self updateFailureMenu];
     self.statusText=self.lastFailureMessage;
+    [self updateStatusIcon];
 }
 - (void)clearFailureState {
     self.hasFailure=NO;self.lastFailedKey=nil;self.lastFailureCode=nil;self.lastFailureMessage=nil;self.lastFailureTime=0;
@@ -176,6 +186,8 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
         self.setupController.languagePreparationHandler=^{[weakSelf prepareLanguage:@"en" completion:^(BOOL ready){if(ready)[weakSelf scheduleAutomaticTranslations];}];};
         self.setupController.cacheClearHandler=^{[weakSelf clearCache:nil];};
         self.setupController.quitHandler=^{[weakSelf quitManually:nil];};
+        // Closing settings after Mail has quit must end a deferred exit.
+        self.setupController.closeHandler=^{[weakSelf evaluateMailLifetime];};
     }
     [self.setupController showWindow];
 }
@@ -222,12 +234,47 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     self.statusItem.menu=[self makeStatusMenu];self.statusText=@"MailTrans · 就绪";[self restoreLastFailure];
     [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(cacheChanged:) name:@"local.codex.mailtranslationprobe.cacheChanged" object:nil suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
     [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(mailActivated:) name:NSWorkspaceDidActivateApplicationNotification object:nil];
+    // The host follows Mail on its own, so a missing or disabled watcher can
+    // never leave a resident menu-bar process behind after Mail quits.
+    self.mailExitGracePeriod=3.0;
+    self.mailWasRunning=self.mailSessionToken.length>0;
+    [NSWorkspace.sharedWorkspace addObserver:self forKeyPath:@"runningApplications" options:0 context:MTMailLifetimeContext];
+    self.mailObserving=YES;
     [self refreshState];[self scheduleAutomaticTranslations];[self startDecodeRecovery];
     [NSTimer scheduledTimerWithTimeInterval:60 target:self selector:@selector(cleanExpired:) userInfo:nil repeats:YES];
     if(!self.mailSessionToken.length||![self.lifecyclePreferences boolForKey:@"MTSetupCompleted"])[self showSetup];
 }
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if(context!=MTMailLifetimeContext){[super observeValueForKeyPath:keyPath ofObject:object change:change context:context];return;}
+    dispatch_async(dispatch_get_main_queue(),^{[self evaluateMailLifetime];});
+}
+- (void)evaluateMailLifetime {
+    if(self.stopping)return;
+    BOOL running=self.mailSessionToken.length>0;
+    BOOL wasRunning=self.mailWasRunning;
+    self.mailWasRunning=running;
+    if(running){self.mailExitPending=NO;self.mailLifetimeGeneration++;return;}
+    // Keep a manually opened host alive when Mail was already closed, so the
+    // user can finish setup; a later Mail exit still ends the session.
+    if(!wasRunning&&!self.mailExitPending)return;
+    self.mailExitPending=YES;
+    [self scheduleMailExitCheck];
+}
+- (void)scheduleMailExitCheck {
+    self.mailLifetimeGeneration++;
+    NSUInteger generation=self.mailLifetimeGeneration;
+    __weak ProbeAppDelegate *weakSelf=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(self.mailExitGracePeriod*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        ProbeAppDelegate *strongSelf=weakSelf;if(!strongSelf||strongSelf.stopping)return;
+        if(generation!=strongSelf.mailLifetimeGeneration)return;
+        if(strongSelf.mailSessionToken.length||strongSelf.setupController.window.isVisible)return;
+        strongSelf.mailExitPending=NO;
+        // A Mail-driven exit must not suppress the next Mail launch.
+        [NSApp terminate:nil];
+    });
+}
 - (void)refreshState {self.recent=self.cache.recentMessages;}
-- (void)cleanExpired:(NSTimer *)timer {[self refreshState];}
+- (void)cleanExpired:(NSTimer *)timer {[self refreshState];[self scheduleAutomaticTranslations];}
 - (NSString *)mailSessionToken {return MTMailSessionToken([NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.mail"]);}
 - (void)quitManually:(id)sender {
     NSString *session=self.mailSessionToken;
@@ -238,6 +285,9 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
 }
 - (void)applicationWillTerminate:(NSNotification *)notification {
     self.decodeRecoveryGeneration++;
+    self.mailLifetimeGeneration++;
+    self.mailExitPending=NO;
+    if(self.mailObserving){[NSWorkspace.sharedWorkspace removeObserver:self forKeyPath:@"runningApplications" context:MTMailLifetimeContext];self.mailObserving=NO;}
     @synchronized(self){
         self.stopping=YES;[self.translationRunner cancel];[self.languageRunner cancel];
         if(self.translationTask.running)[self.translationTask terminate];
@@ -354,24 +404,18 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     NSRunningApplication *mail=[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.mail"].firstObject;
     if(mail&&!mail.isActive)[mail activateWithOptions:0];
 }
-- (BOOL)shouldAutoTranslateMessage:(MTMessage *)message {
-    if(!message.eligible)return NO;
-    NSString *body=[message.texts componentsJoinedByString:@"\n"];
-    if(body.length>20000)body=[body substringToIndex:20000];
-    return [[NLLanguageRecognizer dominantLanguageForString:body]isEqual:NLLanguageEnglish];
-}
 - (void)scheduleAutomaticTranslations {
     if(self.stopping||!self.automaticTranslationEnabled||!self.mailSessionToken.length)return;
     if(self.scanScheduled){self.scanAgain=YES;return;}
     self.scanScheduled=YES;
     dispatch_async(MTBackgroundWorkQueue(),^{
-        NSArray *recent=[self.cache recentMessages];NSMutableArray *keys=[NSMutableArray new];
-        for(NSDictionary *entry in recent){
+        // The extension already detected the source language and recorded a
+        // durable request. Re-parsing every cached message here duplicated that
+        // work and lost requests whenever the host was not yet resident.
+        NSMutableArray *keys=[NSMutableArray new];
+        for(NSDictionary *entry in [self.cache pendingRequests]){
             if(self.stopping||!self.automaticTranslationEnabled)break;
-            if([entry[@"translated"]boolValue]||[entry[@"original"]boolValue])continue;
-            NSString *key=entry[@"key"];NSData *source=[self.cache sourceForKey:key];
-            MTMessage *message=source?[MTMessage messageWithData:source]:nil;
-            if([self shouldAutoTranslateMessage:message])[keys addObject:key];
+            if([[entry[@"language"] lowercaseString] hasPrefix:@"en"])[keys addObject:entry[@"key"]];
         }
         dispatch_async(dispatch_get_main_queue(),^{
             if(self.stopping)return;
@@ -386,13 +430,13 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     if(self.busy||self.stopping||!self.automaticTranslationEnabled)return;
     NSString *key=nil;
     while((key=[self.automaticQueue takeNextKey])){
-        if([self.cache prefersOriginalForKey:key]||[self.cache hasStoredDisplayForKey:key]||![self.cache hasSourceForKey:key])continue;
+        if([self.cache prefersOriginalForKey:key]||[self.cache hasStoredDisplayForKey:key]||![self.cache hasSourceForKey:key]){[self.cache clearPendingForKey:key];continue;}
         [self translateKey:key automatic:YES];return;
     }
 }
 - (void)restoreKey:(NSString *)key {
     if(![MTCache isValidKey:key]){self.statusText=@"请先选择一封邮件。";return;}
-    [self cancelTranslationForKey:key];[self.cache restoreKey:key];[self refreshState];[self reloadMail];
+    [self cancelTranslationForKey:key];[self.cache clearPendingForKey:key];[self.cache restoreKey:key];[self refreshState];[self reloadMail];
     self.statusText=@"已显示原文，可通过上方控制条随时切回中文。";[self activateMail];
 }
 - (NSURL *)workerURL {return [[NSBundle mainBundle] URLForAuxiliaryExecutable:@"TranslationWorker"];}
@@ -415,7 +459,7 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     if(self.stopping||(automatic&&!self.automaticTranslationEnabled))return;
     if(![MTCache isValidKey:key]){if(!automatic){self.statusText=@"请在 Mail 中打开邮件，并点击正文上方的翻译按钮。";}else [self startNextAutomaticTranslation];return;}
     if(!automatic&&[self.cache hasStoredDisplayForKey:key]&&[self.cache activateStoredDisplayForKey:key]){
-        [self.gate invalidateKey:key];[self.automaticQueue completeKey:key];
+        [self.gate invalidateKey:key];[self.automaticQueue completeKey:key];[self.cache clearPendingForKey:key];
         self.statusText=[NSString stringWithFormat:@"已切回中文：%@",[self.cache subjectForKey:key]?:@"邮件"];
         [self reloadMail];[self activateMail];return;
     }
@@ -426,11 +470,13 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     NSTask *task=[NSTask new];NSURL *workerURL=[self workerURL];if(workerURL)task.executableURL=workerURL;
     MTProcessRunner *runner=[[MTProcessRunner alloc]initWithTask:task];runner.timeout=[self workerTimeout];
     @synchronized(self){self.translationTask=task;self.translationRunner=runner;}
-    self.busy=YES;self.workingKey=requestKey;self.workingAutomatic=automatic;self.hasFailure=self.lastFailedKey.length>0;self.statusText=[NSString stringWithFormat:@"正在本地翻译：%@",subject];
+    self.busy=YES;self.workingKey=requestKey;self.workingAutomatic=automatic;self.statusText=[NSString stringWithFormat:@"正在本地翻译：%@",subject];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
         // Never hash or parse the full message on the main thread.
         NSData *source=[self.cache sourceForKey:requestKey];MTMessage *message=source?[MTMessage messageWithData:source]:nil;
         NSDictionary *result=message.eligible?[self runWorker:message]:@{@"errorCode":@"source_missing",@"message":@"邮件缓存已过期或类型暂不支持，请重新打开邮件。"};
+        // Transient Translation framework errors should not surface as a failure on the first blip.
+        if([result[@"errorCode"] isEqual:@"translation_failed"]&&message.eligible)result=[self runWorker:message];
         NSData *display=nil;
         if(message&&[result[@"translations"] isKindOfClass:NSArray.class])display=[message renderTranslations:result[@"translations"] includeControls:YES];
         dispatch_async(dispatch_get_main_queue(),^{
@@ -438,9 +484,9 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
             @synchronized(self){self.translationTask=nil;self.translationRunner=nil;}
             self.busy=NO;self.workingKey=nil;self.workingAutomatic=NO;
             if(![self.gate isCurrent:token forKey:requestKey]){self.statusText=@"已保留原文，取消了迟到的翻译结果。";[self startNextAutomaticTranslation];return;}
-            if(automatic&&[result[@"errorCode"] isEqual:@"source_missing"]){[self startNextAutomaticTranslation];return;}
+            if(automatic&&[result[@"errorCode"] isEqual:@"source_missing"]){[self.cache clearPendingForKey:requestKey];[self startNextAutomaticTranslation];return;}
             if([result[@"errorCode"] isEqual:@"model_missing"]){
-                if(automatic){[self recordFailure:@"本邮件还缺少本地语言包。请在邮件上方点“翻译为中文”，按提示准备后继续。原文已保留。" key:requestKey code:@"model_missing"];[self startNextAutomaticTranslation];return;}
+                if(automatic){[self.cache clearPendingForKey:requestKey];[self recordFailure:@"本邮件还缺少本地语言包。请在邮件上方点“翻译为中文”，按提示准备后继续。原文已保留。" key:requestKey code:@"model_missing"];[self startNextAutomaticTranslation];return;}
                 NSString *language=[result[@"source"] isKindOfClass:NSString.class]?result[@"source"]:@"en";
                 self.statusText=@"需要准备本地语言包。完成后将继续翻译这封邮件。";
                 [self prepareLanguage:language completion:^(BOOL ready){
@@ -450,7 +496,9 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
             if(!display || ![self.cache setDisplay:display forKey:requestKey activate:!automatic]){
                 NSString *failureCode=[result[@"errorCode"] isKindOfClass:NSString.class]?result[@"errorCode"]:@"display_failed";[self recordFailure:([result[@"message"] isKindOfClass:NSString.class]?result[@"message"]:@"译文未能显示，原文已保留。") key:requestKey code:failureCode];[self startNextAutomaticTranslation];return;
             }
-            [self.automaticQueue completeKey:requestKey];if([self.lastFailedKey isEqual:requestKey])[self clearFailureState];
+            [self.automaticQueue completeKey:requestKey];
+            [self.cache clearPendingForKey:requestKey];
+            if(self.lastFailedKey||self.lastFailureCode.length)[self clearFailureState];
             self.statusText=automatic?[NSString stringWithFormat:@"译文已就绪：%@。默认显示原文，点击“翻译为中文”即可查看。",subject]:[NSString stringWithFormat:@"已翻译：%@。可随时显示原文。",subject];
             [self refreshState];if(!automatic){[self reloadMail];[self activateMail];}[self startNextAutomaticTranslation];
         });
@@ -475,6 +523,7 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
         dispatch_async(dispatch_get_main_queue(),^{
             if(self.stopping)return;
             self.busy=NO;self.statusText=ready?@"本地语言包已准备好。":@"语言包准备未完成，原文已保留。";
+            if(ready&&self.lastFailureCode.length)[self clearFailureState];
             completion(ready);
         });
     });

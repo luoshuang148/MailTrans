@@ -42,15 +42,15 @@ MailTrans translates email body text into **Simplified Chinese** inside Apple Ma
 | Chinese stays untouched | Original Simplified and Traditional Chinese emails receive no translation controls or replacement content. Chinese-first replies are preserved even with English signatures or quotes. |
 | Layout preservation | Keeps HTML structure, tables, links, inline images, and attachment bytes where supported. Translated text can naturally change wrapping and column widths. |
 | On-device translation | Uses Apple Translation with downloaded language models; there is no cloud translation provider or automatic cloud fallback. |
-| Menu bar controls and setup | Pause automatic translation, cancel a task, retry the last failure, and open setup/help. An optional watcher follows Mail launch/quit. |
+| Menu bar controls and setup | Pause automatic translation, cancel a task, retry the last failure, and open setup/help. The app follows Mail on its own and exits shortly after Mail quits; a recommended watcher also starts it with Mail. |
 
-First-run setup works with Mail closed. Translation tasks have a 120-second timeout; cancellation and late-result protection preserve original content. Pausing automatic translation persists across launches and keeps manual translation available.
+First-run setup works with Mail closed. Translation tasks have a 120-second timeout; cancellation and late-result protection preserve original content. Pausing automatic translation persists across launches and keeps manual translation available. The background app does not linger after Mail exits, and an extension-recorded request still triggers translation once it next runs.
 
 The current translation target and interface controls are Chinese. Other source languages can be translated manually when supported by Apple's installed language models.
 
 ## Getting started
 
-For the development app, download and extract the ZIP, move `MailTrans.app` to `/Applications`, and open it. First-run setup explains Mail activation, extension settings, language models, and optional automatic launch. See the [installation guide](docs/getting-started.md#install-and-enable).
+For the development app, download and extract the ZIP, move `MailTrans.app` to `/Applications`, and open it. First-run setup explains Mail activation, extension settings, language models, and automatic launch (recommended by default). See the [installation guide](docs/getting-started.md#install-and-enable).
 
 To build from source, you need **Apple Silicon, macOS 26.4 or later, full Xcode at `/Applications/Xcode.app`, and Python 3**. The verified build environment uses Xcode 26.6 / macOS SDK 26.5; other toolchains are unverified.
 
@@ -66,17 +66,17 @@ Follow the [installation guide](docs/getting-started.md#install-and-enable) to p
 
 ## How it works
 
-1. A **MailKit reading extension** receives a message and preserves its original MIME content in a temporary local cache. Original Chinese messages bypass this path.
-2. The **menu bar app** selects translatable body text and sends it to a **Swift translation worker** using Apple's on-device Translation framework.
+1. A **MailKit reading extension** receives a message and preserves its original MIME content in a temporary local cache. For untranslated English mail it also records a small, content-free request so the work survives if the background app is not running. Original Chinese messages bypass this path.
+2. The **menu bar app** picks up recorded requests and sends translatable body text to a **Swift translation worker** using Apple's on-device Translation framework.
 3. The extension shows the translated reading content on demand. **显示原文** restores the original content with a separate control strip; MailTrans does not write changes back to the mailbox.
 
-See [architecture and source map](docs/architecture.md) for MIME handling, request cancellation, and the optional Mail lifecycle watcher.
+See [architecture and source map](docs/architecture.md) for MIME handling, pending requests, request cancellation, and the Mail-following lifecycle.
 
 ## Privacy and local data
 
 - MailTrans has no cloud translation API, API key configuration, or telemetry. Language model preparation may require a download from Apple.
 - The temporary cache can contain original message content **including attachments**, translations, and view state. It is stored in the extension's local container, not in the repository.
-- Cache limits: **20 messages**, expiry after **30 minutes without use**, periodic cleanup while running, and clearing on normal app exit. After forced termination, cleanup happens on the next run.
+- Cache limits: **20 messages**, expiry after **30 minutes without use**, periodic cleanup while running, and clearing on normal app exit. After forced termination, cleanup happens on the next run. Pending translation requests contain only a language code and are removed with the message or cache, or after 30 minutes.
 - **清空本地缓存** clears MailTrans's cache; it does not delete mailbox messages or downloaded language models. Mail may cache the currently open message again after a refresh.
 - Remote images follow **Apple Mail's existing privacy settings**. Local translation does not make remote email content offline.
 
@@ -86,7 +86,7 @@ Read [cache details](docs/getting-started.md#cache-and-privacy) and the [securit
 
 - Translates body text only. Subjects, sender headers, image text, attachment contents, and code blocks are not translated.
 - Signed/encrypted messages and messages that cannot be parsed safely are skipped. Limits are 10 MB per original message, 10,000 characters per text node, and 200,000 translatable characters per message.
-- Short labels, specialized terms, and mixed-language messages may be imperfect. Compare with the original when needed.
+- Short labels, specialized terms, and mixed-language messages may be imperfect. Compare with the original when needed. Segments whose language pair is not installed stay in the original with an inline note instead of failing the whole message.
 - Translation runs one message at a time. Failed automatic tasks retain the original; manual retry is available.
 - Intel Macs and older macOS releases are unsupported. Developer ID signing, notarization, and independent Mac installation have not been completed for this preview.
 

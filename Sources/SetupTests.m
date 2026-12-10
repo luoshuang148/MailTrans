@@ -9,6 +9,7 @@
 @property(copy) void(^languagePreparationHandler)(void);
 @property(copy) void(^cacheClearHandler)(void);
 @property(copy) void(^quitHandler)(void);
+@property(copy) void(^closeHandler)(void);
 - (void)showWindow;
 - (void)markSetupComplete;
 @end
@@ -20,8 +21,14 @@ int main(void){@autoreleasepool{
  NSString *suite=[@"local.mailtrans.setup-tests."stringByAppendingString:NSUUID.UUID.UUIDString];NSUserDefaults *prefs=[[NSUserDefaults alloc]initWithSuiteName:suite];
  id<SetupAPI> setup=[[cls alloc]initWithPreferences:prefs];CHECK(setup.needsSetup,"first launch requests setup");
  MTAppManagement *management=[[MTAppManagement alloc]initWithAppURL:[NSURL fileURLWithPath:@"/isolated/MailTrans.app"] homeURL:[NSURL fileURLWithPath:@"/isolated"]serviceLabel:@"local.mailtrans.test.setup"];
- management.mailRunningHandler=^BOOL{return NO;};management.commandHandler=^NSDictionary *(NSString *path,NSArray *args){return @{@"exitStatus":@1,@"output":[NSData data]};};setup.management=management;
+ management.mailRunningHandler=^BOOL{return NO;};management.commandHandler=^NSDictionary *(NSString *path,NSArray *args){
+  if([path isEqual:@"/bin/launchctl"]&&[args.firstObject isEqual:@"print"])return @{@"exitStatus":@113,@"output":[NSData data]};
+  return @{@"exitStatus":@1,@"output":[NSData data]};
+ };setup.management=management;
  [setup showWindow];CHECK(setup.window.visible,"setup window usable when Mail is absent");
+ [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+ NSButton *lifecycle=FindButton(setup.window.contentView,@"随“邮件”自动启动和退出（推荐）");
+ CHECK(lifecycle!=nil&&lifecycle.enabled&&lifecycle.state==NSControlStateValueOn,"first-run setup recommends following Mail by default");
  CHECK(FindButton(setup.window.contentView,@"打开“邮件”")!=nil,"offer Mail opening when closed");
  NSButton *prepare=FindButton(setup.window.contentView,@"准备英中语言包");__block BOOL prepared=NO;setup.languagePreparationHandler=^{prepared=YES;};[prepare performClick:nil];CHECK(prepared,"language preparation invokes native host callback");
  CHECK(FindButton(setup.window.contentView,@"打开示例邮件")!=nil&&FindButton(setup.window.contentView,@"检查更新")!=nil,"sample and release actions available");
@@ -32,6 +39,8 @@ int main(void){@autoreleasepool{
  NSString *snapshotPath=NSProcessInfo.processInfo.environment[@"MT_SETUP_SNAPSHOT"];
  if(snapshotPath){[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];[setup.window.contentView layoutSubtreeIfNeeded];[setup.window display];NSBitmapImageRep *bitmap=[setup.window.contentView bitmapImageRepForCachingDisplayInRect:setup.window.contentView.bounds];[setup.window.contentView cacheDisplayInRect:setup.window.contentView.bounds toBitmapImageRep:bitmap];[[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}]writeToFile:snapshotPath atomically:YES];}
  if([NSProcessInfo.processInfo.environment[@"MT_SETUP_PREVIEW"]boolValue])[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:45]];
- [setup.window close];[prefs removePersistentDomainForName:suite];
+ __block BOOL closeNotified=NO;setup.closeHandler=^{closeNotified=YES;};
+ [setup.window close];CHECK(closeNotified,"closing settings lets the host re-check the Mail lifecycle");
+ [prefs removePersistentDomainForName:suite];
  if(failures)return 1;puts("PASS: native setup with Mail closed, language callback and persistent explicit completion");return 0;
 }}

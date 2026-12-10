@@ -2,6 +2,17 @@
 
 User-facing changes are listed below. Version numbers describe application builds; they do not imply a published binary release. See [Git history](https://github.com/luoshuang148/MailTrans/commits/main/) for implementation details.
 
+## Unreleased — Follow Mail, do not linger
+
+- The menu bar host now follows Mail by itself. When Mail quits it waits briefly, re-checks, and exits unless the settings window is still open. A Mail-driven exit does not suppress the next Mail launch. A host opened manually while Mail is closed stays running so setup can finish; the next Mail exit still ends that session.
+- First-run setup pre-checks **随“邮件”自动启动和退出** (recommended) and installs the watcher when setup completes. A watcher failure keeps the setup window open with the error instead of silently finishing. Closing setup re-checks the lifecycle immediately.
+- The extension now records a content-free `<key>.pending` request (detected language code and timestamp) for untranslated English messages. Automatic translation therefore survives the host not being resident when Mail renders a message, including the first message after a Mail launch.
+- The host consumes pending requests newest-first and still translates one message at a time. Only English requests start automatic work; requests expire with the 30-minute cache lifetime and are cleared when a translation is stored, the original is explicitly chosen, the message is gone, or the cache is cleared.
+- Remove the full-cache English rescan on launch, refresh and periodic cleanup. The host no longer re-parses every cached message to decide what to translate.
+- No translation-provider, cloud-fallback or mailbox-write changes. The app remains ad-hoc signed and unnotarized.
+
+中文：菜单栏宿主改为自行跟随 Mail：Mail 退出后短暂等待并再次确认，若无设置窗口便退出；由 Mail 退出触发的关闭不会阻止下次启动。Mail 已关闭时手动打开仍可完成设置，之后 Mail 退出该会话照常结束。首次设置默认勾选“随‘邮件’自动启动和退出”，完成设置时安装监听器；失败则保留窗口并提示，关闭设置时立即重新检查生命周期。扩展为未翻译的英文邮件写入只含语言代码和时间的 `<key>.pending` 请求，宿主不在时自动翻译也不会丢失；宿主按最新优先、一次一封处理，只对英文请求启动，请求随 30 分钟缓存过期，并在译文写入、用户选择原文、邮件消失或清空缓存时删除。移除启动、刷新和定期清理时对全部缓存邮件的英文重扫描。翻译引擎、云端策略与邮箱写回行为未变，应用仍未公证。
+
 ## v0.11.2 — Automatic reading-view recovery (2026-10-21)
 
 Source build 13; not published as a GitHub release. Latest downloadable pre-release remains v0.11.1 / build 12.
@@ -10,9 +21,10 @@ Source build 13; not published as a GitHub release. Latest downloadable pre-rele
 - If the extension process has exited, re-register the enabled extension through `pluginkit` and reload again. Never re-enable an extension the user disabled.
 - Keep the recovery bounded: at most six reloads per Mail session. Once a message is handled, no further reloads are requested.
 - Leave the existing **重新加载当前邮件** menu action as a manual fallback. No translation-provider, cache-format or privacy changes.
+- Translate mixed-language messages partially: installed language pairs are translated as usual, while segments whose pair is missing or unsupported keep their original text with an inline `〔原文保留：…〕` note. `model_missing` is reported only when no segment of the message is translatable.
 - The app remains ad-hoc signed and unnotarized.
 
-中文：修复 Mail 启动时恢复上次邮件、原始 MIME 尚未就绪，或扩展进程已退出导致正文没有“翻译为中文”控制条的问题。扩展生成或主动跳过阅读视图后写入不含邮件内容的 `.last-handled` 时间戳；宿主检查该标记和扩展进程，必要时请求 Mail 重新加载可见邮件。扩展进程已退出时，通过 `pluginkit` 重新注册已启用的扩展后再刷新；最多重载六次，成功处理任一邮件后停止，不会重新启用用户已停用的扩展。保留菜单中的“重新加载当前邮件”作为手动兜底。翻译引擎、缓存格式和隐私策略未变。
+中文：修复 Mail 启动时恢复上次邮件、原始 MIME 尚未就绪，或扩展进程已退出导致正文没有“翻译为中文”控制条的问题。扩展生成或主动跳过阅读视图后写入不含邮件内容的 `.last-handled` 时间戳；宿主检查该标记和扩展进程，必要时请求 Mail 重新加载可见邮件。扩展进程已退出时，通过 `pluginkit` 重新注册已启用的扩展后再刷新；最多重载六次，成功处理任一邮件后停止，不会重新启用用户已停用的扩展。保留菜单中的“重新加载当前邮件”作为手动兜底。混合语言邮件改为部分翻译：已装语种正常翻译，缺少语言包或不支持的片段保留原文并就地标注，不再整封失败；仅当整封都无可翻译片段时才报告 `model_missing`。翻译引擎、缓存格式和隐私策略未变。
 
 ## v0.11.1 — Failure diagnostics (2026-10-21)
 

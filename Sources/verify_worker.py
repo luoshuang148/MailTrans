@@ -19,4 +19,20 @@ code,result=run({'texts':[100]})
 assert code==1 and result['errorCode']=='translation_failed' and 'translations' not in result
 code,result=run({'texts':['x'*10001]})
 assert code==1 and result['errorCode']=='translation_failed'
-print('PASS: real Apple translation, ordered batches, Chinese preservation, explicit provider selection and invalid input')
+# Mixed languages: installed pairs translate; a missing pair keeps an annotated original instead of failing the message.
+english='The workshop has moved to Thursday morning. Please bring the revised schedule.'
+french='Nous avons reporte la reunion de vendredi a lundi prochain en raison de la fermeture du bureau.'
+code,probe=run({'provider':'apple-local','texts':[french]})
+french_missing=code==2 and probe.get('errorCode')=='model_missing'
+code,result=run({'provider':'apple-local','texts':[english,french]})
+assert code==0 and len(result['translations'])==2,result
+if french_missing:
+    assert ('周四' in result['translations'][0] or '星期四' in result['translations'][0]),result
+    assert result['translations'][1].startswith('〔原文保留：需要') and french in result['translations'][1],result
+else:
+    assert result['translations'][1]!=french,result
+# Nothing usable still fails so the host can open language setup.
+if french_missing:
+    code,result=run({'provider':'apple-local','texts':[french]})
+    assert code==2 and result['errorCode']=='model_missing' and result.get('source')=='fr',result
+print('PASS: real Apple translation, ordered batches, Chinese preservation, partial missing-model handling, explicit provider selection and invalid input')

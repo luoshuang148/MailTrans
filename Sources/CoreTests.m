@@ -10,15 +10,6 @@ static NSString *DisplayBody(NSData *d) {
  NSData *body=[[NSData alloc]initWithBase64EncodedString:[all substringFromIndex:NSMaxRange(r)] options:NSDataBase64DecodingIgnoreUnknownCharacters];
  return [[NSString alloc]initWithData:body encoding:NSUTF8StringEncoding]?:@"";
 }
-static NSString *FirstControlHTML(NSData *data){
- NSString *raw=[[NSString alloc]initWithData:data encoding:NSISOLatin1StringEncoding];
- NSRange start=[raw rangeOfString:@"Content-Transfer-Encoding: base64\r\n\r\n"];
- if(start.location==NSNotFound)return @"";
- NSString *tail=[raw substringFromIndex:NSMaxRange(start)];NSRange end=[tail rangeOfString:@"\r\n--"];
- if(end.location==NSNotFound)return @"";
- NSData *decoded=[[NSData alloc]initWithBase64EncodedString:[tail substringToIndex:end.location]options:NSDataBase64DecodingIgnoreUnknownCharacters];
- return [[NSString alloc]initWithData:decoded encoding:NSUTF8StringEncoding]?:@"";
-}
 static MTMessage *Message(NSString *type, NSString *body) {
     return [MTMessage messageWithData:Bytes([NSString stringWithFormat:@"Subject: Testing\r\nMessage-ID: <test@example.invalid>\r\nContent-Type: %@\r\n\r\n%@",type,body])];
 }
@@ -42,17 +33,23 @@ int main(void) {
     CHECK([joined containsString:@"你好与欢迎"] && ![joined containsString:@"secretCode"],"HTML replacement excludes scripts");
     CHECK([html renderTranslations:nil includeControls:NO] && html.texts.count==2,"render does not mutate source");
     NSData *originalWithControls=[html renderTranslations:nil includeControls:YES];
-    CHECK([originalWithControls rangeOfData:html.original options:0 range:NSMakeRange(0,originalWithControls.length)].location!=NSNotFound,"original view wraps unchanged complete MIME source");
-    CHECK([FirstControlHTML(originalWithControls)containsString:@"margin:7px"],"control MIME part carries original body presentation for Mail multipart rendering");
-    NSString *originalBar=FirstControlHTML(originalWithControls);
-    CHECK([originalBar containsString:@"mailtranslationprobe://translate/"] && ![originalBar containsString:@"mailtranslationprobe://restore/"],"original view offers only Chinese action");
+    CHECK(originalWithControls!=nil,"original view rendered");
+    NSString *originalMarkup=DisplayBody(originalWithControls);
+    CHECK([originalMarkup containsString:@"mailtranslationprobe://translate/"] && ![originalMarkup containsString:@"mailtranslationprobe://restore/"],"original view offers only Chinese action");
+    CHECK([originalMarkup containsString:@"Hello &amp; welcome"] && [originalMarkup containsString:@"margin:7px"],"original view keeps source text and body presentation");
+    CHECK([originalMarkup containsString:@"cid:image"] && [originalMarkup containsString:@"color:red"],"original view keeps CID images and styles");
     MTMessage *originalWrapped=[MTMessage messageWithData:originalWithControls];
-    CHECK([originalWrapped.texts isEqual:html.texts],"separate control part adds no translated or altered source text");
+    CHECK([originalWrapped.texts isEqual:html.texts],"controls add no translated or altered source text");
+    MTMessage *remote=Message(@"text/html; charset=utf-8",@"<html><body style='margin:7px'><p>Logo and icons below.</p><img src='https://example.invalid/logo.png' alt='Logo'><img src='https://example.invalid/icon.png'></body></html>");
+    NSData *remoteOriginal=[remote renderTranslations:nil includeControls:YES];
+    NSString *remoteMarkup=DisplayBody(remoteOriginal);
+    CHECK(remoteOriginal!=nil && [remoteMarkup containsString:@"https://example.invalid/logo.png"] && [remoteMarkup containsString:@"https://example.invalid/icon.png"],"original view keeps remote image URLs so Mail can load them");
 
     MTMessage *qp=[MTMessage messageWithData:Bytes(@"Subject: QP\nContent-Type: text/plain; charset=iso-8859-1\nContent-Transfer-Encoding: quoted-printable\n\nCaf=E9 tomorrow")];
     CHECK(qp.eligible && [qp.texts.firstObject containsString:@"Café"],"QP charset decoded");
     NSData *qpWithControls=[qp renderTranslations:nil includeControls:YES];
-    CHECK([qpWithControls rangeOfData:qp.original options:0 range:NSMakeRange(0,qpWithControls.length)].location!=NSNotFound,"original control wrapper preserves LF and original charset bytes");
+    MTMessage *qpRound=[MTMessage messageWithData:qpWithControls];
+    CHECK(qpRound!=nil && [[qpRound.texts componentsJoinedByString:@" "] containsString:@"Café"] && [[qpRound.texts componentsJoinedByString:@" "] containsString:@"tomorrow"],"original view keeps decoded text content");
     MTMessage *base=[MTMessage messageWithData:Bytes(@"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8gdG9tb3Jyb3c=")];
     CHECK([base.texts.firstObject isEqual:@"Hello tomorrow"],"base64 decoded");
     NSString *nested=@"Content-Type: multipart/mixed; boundary=outer\r\n\r\n--outer\r\nContent-Type: multipart/alternative; boundary=inner\r\n\r\n--inner\r\nContent-Type: text/plain\r\n\r\nFallback text\r\n--inner\r\nContent-Type: text/html\r\n\r\n<p>Tomorrow is sunny.</p>\r\n--inner--\r\n--outer\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <image>\r\n\r\niVBORw0KGgo=\r\n--outer--\r\n";
@@ -121,6 +118,18 @@ int main(void) {
     [NSFileManager.defaultManager removeItemAtURL:[root URLByAppendingPathComponent:[fresh.key stringByAppendingString:@".source.eml"]] error:nil];
     changed=NO;
     CHECK([cache rememberMessage:fresh changed:&changed]&&changed&&[cache hasSourceForKey:fresh.key],"missing source is rewritten and reported as a change");
+    MTMessage *pendingMail=Message(@"text/plain",@"A durable automatic request outlives the host.");
+    CHECK([cache rememberMessage:pendingMail],"pending fixture cached");
+    CHECK([cache markPendingForKey:pendingMail.key language:@"EN"]&&[[[cache pendingRequests] firstObject][@"language"] isEqual:@"en"],"English request recorded with its detected language");
+    CHECK(![cache markPendingForKey:pendingMail.key language:@"en"],"re-rendering the same message does not duplicate its request");
+    NSArray *pending=[cache pendingRequests];
+    CHECK(pending.count==1&&[pending.firstObject[@"key"]isEqual:pendingMail.key],"pending request exposes only the exact message key");
+    [cache clearPendingForKey:pendingMail.key];
+    NSURL *pendingURL=[root URLByAppendingPathComponent:[pendingMail.key stringByAppendingString:@".pending"]];
+    CHECK([cache pendingRequests].count==0&&![NSFileManager.defaultManager fileExistsAtPath:pendingURL.path],"cleared request cannot be consumed");
+    CHECK([cache markPendingForKey:pendingMail.key language:@"中文"]&&[[[cache pendingRequests] firstObject][@"language"] isEqual:@"und"],"unsafe language is stored as unknown rather than raw text");
+    [NSFileManager.defaultManager setAttributes:@{NSFileModificationDate:[NSDate dateWithTimeIntervalSinceNow:-1901]} ofItemAtPath:pendingURL.path error:nil];
+    CHECK([cache pendingRequests].count==0&&![NSFileManager.defaultManager fileExistsAtPath:pendingURL.path],"request expires with the cache lifetime");
     MTMessage *automatic=Message(@"text/plain",@"Automatic translation stays hidden.");
     [cache rememberMessage:automatic];
     CHECK([cache setDisplay:Bytes(@"hidden Chinese") forKey:automatic.key activate:NO],"automatic display can be stored without activation");
@@ -128,8 +137,7 @@ int main(void) {
     CHECK([cache activateStoredDisplayForKey:automatic.key]&&[[cache displayForKey:automatic.key]isEqual:Bytes(@"hidden Chinese")],"only explicit activation shows translation");
     [cache restoreKey:automatic.key];
     CHECK([cache displayForKey:automatic.key]==nil&&[cache prefersOriginalForKey:automatic.key]&&[cache hasStoredDisplayForKey:automatic.key],"restoring original hides translation but keeps it cached");
-    MTTranslationQueue *queue=[MTTranslationQueue new];
-    [queue enqueueKey:plain.key];[queue enqueueKey:other.key];[queue enqueueKey:plain.key];
+    MTTranslationQueue *queue=[MTTranslationQueue new];    [queue enqueueKey:plain.key];[queue enqueueKey:other.key];[queue enqueueKey:plain.key];
     CHECK([[queue takeNextKey]isEqual:plain.key] && [[queue takeNextKey]isEqual:other.key] && [queue takeNextKey]==nil,"automatic requests deduplicate and retain distinct mail order");
     [queue enqueueKey:plain.key];CHECK([queue takeNextKey]==nil,"failed or completed automatic request not repeated on refresh");
     MTTranslationQueue *cancelled=[MTTranslationQueue new];[cancelled enqueueKey:plain.key];[cancelled cancelKey:plain.key];
@@ -144,7 +152,9 @@ int main(void) {
     CHECK([[evicted takeNextKey]isEqual:plain.key],"successful mail can auto translate again if its display cache is evicted");
     for(int i=0;i<23;i++) [cache rememberMessage:Message(@"text/plain",[NSString stringWithFormat:@"Message number %d",i])];
     CHECK(cache.recentMessages.count<=20,"cache bounded to twenty");
+    CHECK([cache rememberMessage:pendingMail]&&[cache markPendingForKey:pendingMail.key language:@"en"],"request re-recorded before clearing");
     [cache clear]; CHECK(cache.recentMessages.count==0,"clear cache works");
+    CHECK(![NSFileManager.defaultManager fileExistsAtPath:pendingURL.path],"clearing cache also discards pending requests");
     MTRequestGate *gate=[MTRequestGate new];
     NSUUID *first=[gate beginKey:@"A"]; NSUUID *second=[gate beginKey:@"A"]; NSUUID *b=[gate beginKey:@"B"];
     CHECK(![gate isCurrent:first forKey:@"A"] && [gate isCurrent:second forKey:@"A"],"old result cannot overwrite new request");

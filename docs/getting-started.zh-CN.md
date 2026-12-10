@@ -37,7 +37,7 @@ python3 Sources/build.py
 2. 将 `MailTrans.app` 移入 `/Applications`，打开该副本。不要从下载目录或临时转移路径启用自动联动。临时签名只验证包完整性，不提供开发者身份；macOS 阻止时，请反馈准确提示或从源码构建，不关闭系统级保护。
 3. 首次显示 **MailTrans 设置**，Mail 尚未运行也可使用。点击**打开“邮件”**，在**邮件 → 设置 → 扩展**中勾选 **MailTrans**。设置页的注册检查不能证明已勾选，仍需在 Mail 中确认。
 4. 查看英中语言包状态，点击**准备英中语言包**打开苹果原生准备窗口。首次可能需要下载；取消则保留原文。
-5. 按需勾选**随“邮件”自动启动和退出**，无需 Python。点击**完成设置**。以后可从菜单栏的**设置与帮助…**再次打开。
+5. 保留默认勾选的**随“邮件”自动启动和退出**（推荐）；若希望手动打开 MailTrans，可取消勾选。该选项只安装当前用户的监听器，无需 Python。点击**完成设置**。以后可从菜单栏的**设置与帮助…**再次打开。
 6. 点击**打开示例邮件**，确认默认显示原文，再点击**翻译为中文**检查译文、**显示原文**以及两种视图中的表格、内嵌图片与链接。具体译文可能随苹果模型变化。
 
 找不到已安装扩展时，可用以下高级检查，再重启 Mail 并确认扩展开关：
@@ -61,18 +61,20 @@ codesign --verify --deep --strict '/Applications/MailTrans.app'
 - **取消与重试**：**取消当前翻译**停止当前任务；**重试上次失败的邮件**只重试对应的缓存邮件，缓存过期会提示重新打开。翻译 worker 在 120 秒后超时，保留原文。
 - **状态与菜单**：菜单与悬停说明会显示上次失败原因、错误代码和时间；**忽略上次失败提示**只清除提示，不删除缓存。成功重试或清空缓存同样清除记录。需要日志时在终端执行 `log show --last 1h --predicate 'subsystem == "local.codex.mailtranslationprobe" AND category == "translation"'`。暂停会显示暂停图标；还可清空缓存、重新加载当前邮件、打开**设置与帮助…**或退出。
 
-## 可选自动联动
+## 自动联动与跟随 Mail 的生命周期
 
-可直接在**设置与帮助…**中启用或关闭自动联动。开发者仍可使用原 CLI；安装应用后，在仓库根目录执行：
+菜单栏宿主本身就会跟随 Mail，不需要额外设置。Mail 退出后，宿主等待几秒再确认一次，若无设置窗口打开便正常退出；由 Mail 退出触发的关闭不会阻止下次 Mail 启动。关闭 Mail 窗口不等于退出 Mail。Mail 已关闭时手动打开 MailTrans，可保留设置窗口完成设置；之后 Mail 退出时该会话仍会结束。
+
+首次设置默认勾选、推荐的**随“邮件”自动启动和退出**还会在 `~/Library/LaunchAgents/local.codex.mailtranslationprobe.lifecycle.plist` 安装当前用户的 LaunchAgent。无界面的 `MailTransLifecycle` 监听器观察应用进程变化，随 Mail（包括登录后启动的 Mail）拉起宿主。宿主的退出逻辑不依赖监听器，因此监听器被停用或缺失时也不会留下常驻的菜单栏进程。
+
+宿主尚未运行时，扩展会为每封未翻译的英文邮件写入一份待翻译请求。请求只含语言代码并随缓存过期，宿主下次运行时会继续自动翻译。手动退出 MailTrans 后，本次 Mail 会话保持退出，即使监听器重启也不会重新拉起；下次重新启动 Mail 恢复自动联动，也可手动打开 MailTrans 立即恢复。
+
+可直接在**设置与帮助…**中更改该选项。开发者仍可使用原 CLI；安装应用后，在仓库根目录执行：
 
 ```sh
 python3 Sources/manage_lifecycle.py enable
 python3 Sources/manage_lifecycle.py status
 ```
-
-这会在 `~/Library/LaunchAgents/local.codex.mailtranslationprobe.lifecycle.plist` 安装当前用户的 LaunchAgent。无界面的 `MailTransLifecycle` 监听器观察应用进程变化，等待 Mail 启动；菜单栏主程序随 Mail 启动和退出。关闭 Mail 窗口不等于退出 Mail。Mail 关闭时手动打开 MailTrans，可保留设置窗口。
-
-手动退出 MailTrans 后，本次 Mail 会话保持退出，即使监听器重启也不会重新拉起；下次重新启动 Mail 恢复自动联动，也可手动打开 MailTrans 立即恢复。
 
 停用自动联动：
 
@@ -80,7 +82,7 @@ python3 Sources/manage_lifecycle.py status
 python3 Sources/manage_lifecycle.py disable
 ```
 
-此操作移除监听器服务；如需完全停止翻译，还需在 Mail 设置中取消勾选扩展。
+此操作移除监听器服务；已打开的宿主仍会跟随 Mail。如需完全停止翻译，还需在 Mail 设置中取消勾选扩展。
 
 ## 更新
 
@@ -134,7 +136,7 @@ python3 Sources/manage_lifecycle.py disable
 | --- | --- |
 | 扩展列表找不到 MailTrans | 安装 `/Applications` 副本并注册其 `.appex`，重启 Mail 后再打开 MailTrans，检查最低系统版本。 |
 | 英文仍未翻译 | 启用扩展并运行宿主，手动准备语言模型后重新加载邮件；检查是否签名、加密或超过首页限制。 |
-| `model_missing` | 按原生提示准备对应语言组合后重试。相同 worker 曾在同步 Documents 构建路径与 `/Applications` 安装路径得到不同结果，原因尚未确认。 |
+| `model_missing` | 整封邮件都没有可翻译的已装语种片段。按原生提示准备对应语言组合后重试。混合语言邮件会翻译已装语种，其余片段保留原文并就地标注，不会整封失败。 |
 | 有提醒图标但看不到原因 | 打开菜单查看“上次失败：…”及错误代码和时间，重试对应邮件或忽略提示。相同信息会写入 `translation` 分类的 `os_log`，不包含邮件正文。 |
 | 签名报错提及 FinderInfo / resource fork | 在 iCloud 等同步目录外重新构建、复制新副本并检查签名。构建仅清理生成包中不兼容的元数据，同步目录可能重新附加这些属性。 |
 | macOS 阻止启动 | 当前是临时签名开发版，未经过分发公证；反馈准确警告与环境，供兼容性验证。 |

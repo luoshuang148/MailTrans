@@ -74,6 +74,8 @@ static void MTRecordDecodeEvent(NSString *result, NSString *reason) {
         MTRecordDecodeEvent(@"handled", @"chinese");
         return nil;
     }
+    // The first detection covers the whole body; keep it for the host request.
+    NSString *sourceLanguage = language;
     // A short Chinese reply can be outweighed by an English signature or quote.
     // Conservatively leave a message starting with a Chinese paragraph untouched.
     for (NSString *line in [body componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
@@ -89,9 +91,15 @@ static void MTRecordDecodeEvent(NSString *result, NSString *reason) {
     BOOL changed = NO;
     if (![cache rememberMessage:message changed:&changed]) { MTRecordDecodeEvent(@"incomplete", @"cache"); return nil; }
     if (![cache hasTranslatableSourceForKey:message.key]) [cache markTranslatableSourceForKey:message.key];
+    // Record a durable request before rendering: Mail may render this message
+    // while the host is not resident, and the host must still find the work.
+    BOOL requested = NO;
+    if (![cache hasStoredDisplayForKey:message.key] && ![cache prefersOriginalForKey:message.key]) {
+        requested = [cache markPendingForKey:message.key language:sourceLanguage];
+    }
     NSData *display = [cache displayForKey:message.key];
     if (!display) display = [self originalViewForMessage:message];
-    if (changed) {
+    if (changed || requested) {
         [NSDistributedNotificationCenter.defaultCenter postNotificationName:@"local.codex.mailtranslationprobe.cacheChanged" object:nil userInfo:nil deliverImmediately:YES];
     }
     // Original mode adds an independent inline control part around unchanged source MIME.
