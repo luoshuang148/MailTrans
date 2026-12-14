@@ -29,5 +29,5 @@ __pycache__/
 
 # Build output stays local; source, assets, and fixtures are versioned
 /outputs/
-# Development-process docs stay local only
-/docs/superpowers/
+# Project documentation is maintained outside this repository
+/docs/

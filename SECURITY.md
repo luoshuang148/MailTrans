@@ -18,7 +18,7 @@ Ordinary installation failures, model errors, and translation-quality problems b
 
 - The current provider uses Apple's on-device Translation framework. There is no cloud translation provider or telemetry.
 - Initial language-model setup may download models. Remote images follow Apple Mail's existing privacy settings.
-- Cached originals can include attachments. Review the [cache lifecycle](docs/getting-started.md#cache-and-privacy) before testing with sensitive data.
+- Cached originals can include attachments. Use synthetic messages for testing.
 - The app is ad-hoc signed and not notarized. Signature verification checks bundle integrity, not publisher identity.
 - Signed/encrypted and unsafe-to-parse messages are skipped. A translation is reading content, not a modification of the stored original.
 

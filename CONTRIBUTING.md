@@ -6,7 +6,7 @@ Thanks for helping make local email translation more useful. Issues and pull req
 
 - Search [existing issues](https://github.com/luoshuang148/MailTrans/issues) before opening a new one.
 - Use the [issue forms](https://github.com/luoshuang148/MailTrans/issues/new/choose) for bugs and feature requests. Discuss large behavior changes before investing in an implementation.
-- Read the [current limitations](README.en.md#current-limitations), [getting started guide](docs/getting-started.md), and [architecture](docs/architecture.md).
+- Read the [current limitations](README.en.md#current-limitations).
 - Never attach real emails, mailbox exports, email cache files, addresses, credentials, or screenshots containing private messages. Reproduce with synthetic content and `example.invalid` addresses.
 - Report vulnerabilities using [SECURITY.md](SECURITY.md), rather than publishing exploit details in an issue.
 
@@ -20,7 +20,7 @@ From the repository root:
 python3 Sources/build.py
 ```
 
-This compiles and runs seven native test suites plus cross-process preferences and model-status checks, packages the app, and verifies its ad-hoc signature. It does not replace the installed app or enable services. Use the [installation/update guide](docs/getting-started.md) when you need to test in Mail.
+This compiles and runs seven native test suites plus cross-process preferences and model-status checks, packages the app, and verifies its ad-hoc signature. It does not replace the installed app or enable services. Use the [installation steps](README.en.md#first-use) when you need to test in Mail.
 
 After installing and preparing language models, you can separately run:
 

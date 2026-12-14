@@ -112,7 +112,7 @@
 }
 - (void)openSample:(id)sender {NSURL *sample=[self.management.appURL URLByAppendingPathComponent:@"Contents/Resources/layout-sample.eml"];if(![NSFileManager.defaultManager fileExistsAtPath:sample.path]||![NSWorkspace.sharedWorkspace openURL:sample])[self showError:@"示例邮件无法打开，请检查应用是否安装完整。" ];}
 - (void)openReleases:(id)sender {[NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/luoshuang148/MailTrans/releases"]];}
-- (void)openHelp:(id)sender {[NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/luoshuang148/MailTrans/blob/main/docs/getting-started.zh-CN.md"]];}
+- (void)openHelp:(id)sender {[NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/luoshuang148/MailTrans/#%E7%AC%AC%E4%B8%80%E6%AC%A1%E4%BD%BF%E7%94%A8"]];}
 - (void)confirmUninstall:(id)sender {
  if(self.managing||self.refreshing){[self showError:@"正在检查或更改状态，请稍后再卸载。" ];return;}
  NSAlert *alert=[NSAlert new];alert.alertStyle=NSAlertStyleWarning;alert.messageText=@"将 MailTrans 移到废纸篓？";
