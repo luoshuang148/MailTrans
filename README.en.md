@@ -3,7 +3,7 @@
   <h1>MailTrans</h1>
   <p><strong>Read email in Chinese in Apple Mail. Press ⌃⌘T to switch back to English.</strong></p>
   <p>
-    <a href="https://github.com/luoshuang148/MailTrans/releases/download/v1.0.0/MailTrans-1.0.0-macos-arm64.zip"><strong>Download MailTrans 1.0.0 ↓</strong></a>
+    <a href="https://github.com/luoshuang148/MailTrans/releases/download/v1.1.0/MailTrans-1.1.0-macos-arm64.zip"><strong>Download MailTrans 1.1.0 ↓</strong></a>
     · <a href="#first-use">Installation</a>
     · <a href="README.md">简体中文</a>
   </p>

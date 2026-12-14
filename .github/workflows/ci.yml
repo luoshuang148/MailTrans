@@ -62,9 +62,9 @@ jobs:
       - name: Upload app archive and verification records
         uses: actions/upload-artifact@v7
         with:
-          name: MailTrans-1.0.0-macos-arm64
+          name: MailTrans-1.1.0-macos-arm64
           path: |
-            work/release/MailTrans-1.0.0-macos-arm64.zip
+            work/release/MailTrans-1.1.0-macos-arm64.zip
             work/mail-real/build-verification.txt
             work/mail-real/native-tests-verification.txt
           if-no-files-found: error

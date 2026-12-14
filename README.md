@@ -3,7 +3,7 @@
   <h1>MailTrans</h1>
   <p><strong>在 Apple Mail 里，按 ⌃⌘T 切换英文原文与中文译文。</strong></p>
   <p>
-    <a href="https://github.com/luoshuang148/MailTrans/releases/download/v1.0.0/MailTrans-1.0.0-macos-arm64.zip"><strong>下载 MailTrans 1.0.0 ↓</strong></a>
+    <a href="https://github.com/luoshuang148/MailTrans/releases/download/v1.1.0/MailTrans-1.1.0-macos-arm64.zip"><strong>下载 MailTrans 1.1.0 ↓</strong></a>
     · <a href="#第一次使用">安装指南</a>
     · <a href="README.en.md">English</a>
   </p>

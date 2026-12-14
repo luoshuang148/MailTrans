@@ -47,8 +47,8 @@ class PackageReleaseTests(unittest.TestCase):
         contents.mkdir(parents=True)
         (contents / 'Info.plist').write_bytes(plistlib.dumps({
             'CFBundleIdentifier': identifier, 'CFBundleExecutable': executable,
-            'CFBundlePackageType': kind, 'CFBundleShortVersionString': '1.0.0',
-            'CFBundleVersion': '14', 'LSMinimumSystemVersion': '26.4',
+            'CFBundlePackageType': kind, 'CFBundleShortVersionString': '1.1.0',
+            'CFBundleVersion': '15', 'LSMinimumSystemVersion': '26.4',
         }))
         self.executable(contents / 'MacOS' / executable)
         (contents / '_CodeSignature').mkdir()
@@ -61,7 +61,7 @@ class PackageReleaseTests(unittest.TestCase):
     def test_app_only_archive_permissions_and_round_trip(self):
         verified = []
         archive = self.create(lambda app: verified.append(Path(app)))
-        self.assertEqual(archive.name, 'MailTrans-1.0.0-macos-arm64.zip')
+        self.assertEqual(archive.name, 'MailTrans-1.1.0-macos-arm64.zip')
         with zipfile.ZipFile(archive) as zipped:
             self.assertTrue(all(name.startswith('MailTrans.app/') for name in zipped.namelist()))
             self.assertNotIn('private-mail.eml', '\n'.join(zipped.namelist()))
@@ -154,7 +154,7 @@ class PackageReleaseTests(unittest.TestCase):
                         raise ValueError('signature invalid')
                 with self.assertRaisesRegex(ValueError, 'signature invalid'):
                     self.create(verify)
-                self.assertFalse((self.root / 'release/MailTrans-1.0.0-macos-arm64.zip').exists())
+                self.assertFalse((self.root / 'release/MailTrans-1.1.0-macos-arm64.zip').exists())
 
     def test_output_inside_app_rejected(self):
         with self.assertRaisesRegex(ValueError, 'output'):

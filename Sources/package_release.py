@@ -11,7 +11,7 @@ import sys
 import tempfile
 import zipfile
 
-ARCHIVE_NAME = 'MailTrans-1.0.0-macos-arm64.zip'
+ARCHIVE_NAME = 'MailTrans-1.1.0-macos-arm64.zip'
 BUNDLES = {
     '': ('local.codex.mailtranslationprobe', 'MailTrans', 'APPL'),
     'Contents/PlugIns/MailTranslationProbe.appex': (
@@ -76,8 +76,8 @@ def validate_app(app):
         except (OSError, plistlib.InvalidFileException) as error:
             raise ValueError(f'Missing or invalid Info.plist: {info_path}') from error
         for key, value in {'CFBundleIdentifier': identifier, 'CFBundleExecutable': executable,
-                           'CFBundlePackageType': kind, 'CFBundleShortVersionString': '1.0.0',
-                           'CFBundleVersion': '14', 'LSMinimumSystemVersion': '26.4'}.items():
+                           'CFBundlePackageType': kind, 'CFBundleShortVersionString': '1.1.0',
+                           'CFBundleVersion': '15', 'LSMinimumSystemVersion': '26.4'}.items():
             if info.get(key) != value:
                 raise ValueError(f'{info_path}: {key} must be {value!r}')
         expected.update({prefix + 'Contents/Info.plist', prefix + 'Contents/MacOS/' + executable,
