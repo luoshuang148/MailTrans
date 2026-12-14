@@ -42,4 +42,4 @@ python3 Sources/build.py
 
 The build produces `outputs/MailTrans.app`.
 
-[Report an issue](https://github.com/luoshuang148/MailTrans/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[Report an issue](https://github.com/luoshuang148/MailTrans/issues/new) · [MIT](LICENSE)

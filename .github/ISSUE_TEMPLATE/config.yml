@@ -1,8 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: 安装与使用 / Setup
-    url: https://github.com/luoshuang148/MailTrans#第一次使用
-    about: Review the installation steps before reporting.
-  - name: Security policy / 安全反馈
-    url: https://github.com/luoshuang148/MailTrans/blob/main/SECURITY.md
-    about: Use private reporting for vulnerabilities. Do not publish exploit details or email data.

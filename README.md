@@ -40,4 +40,4 @@ python3 Sources/build.py
 
 `outputs/MailTrans.app` 是构建产物。
 
-[反馈问题](https://github.com/luoshuang148/MailTrans/issues/new/choose) · [参与贡献](CONTRIBUTING.md) · [MIT](LICENSE)
+[反馈问题](https://github.com/luoshuang148/MailTrans/issues/new) · [MIT](LICENSE)
