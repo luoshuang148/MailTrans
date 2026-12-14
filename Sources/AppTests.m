@@ -19,12 +19,16 @@
 - (void)attemptDecodeRecovery;
 - (BOOL)hasFreshDecodeMarker;
 - (void)evaluateMailLifetime;
+- (void)applyLanguageStatus:(NSDictionary *)status;
+- (void)startNextAutomaticTranslation;
+- (void)prepareMenuLanguage:(NSMenuItem *)sender;
 @end
 @interface UIProbe:ProbeAppDelegate
 @property NSDictionary *workerResult;
 @property NSUInteger workerCalls;
 @property NSUInteger setupCalls;
 @property(copy) NSString *preparedLanguage;
+@property NSUInteger preparedLanguageCalls;
 @property NSUInteger reloadCalls;
 @end
 @implementation UIProbe
@@ -32,7 +36,7 @@
 -(BOOL)extensionProcessRunning{return YES;}
 -(void)showSetup{self.setupCalls++;}
 -(void)prepareLanguage:(NSString *)language completion:(void (^)(BOOL))completion{
- self.preparedLanguage=language;completion(NO);
+ self.preparedLanguage=language;self.preparedLanguageCalls++;completion(NO);
 }
 -(NSUserDefaults *)appPreferences{return self.lifecyclePreferences;}
 -(NSURL *)cacheURL{return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"mailtrans-startup-test-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];}
@@ -119,6 +123,58 @@ int main(void) {@autoreleasepool {
  if(![automatic.preparedLanguage isEqual:@"fr"]){fputs("FAIL: an explicit download must open setup for the requested language\n",stderr);okay=NO;}
  [automatic dismissFailure:nil];
  if(!download.hidden){fputs("FAIL: dismissal must hide the language download action\n",stderr);okay=NO;}
+ // The first usable language report starts English setup once; other supported
+ // languages stay in the menu so the user chooses when to prepare them.
+ NSString *languageSuite=[@"local.mailtrans.tests.languages."stringByAppendingString:NSUUID.UUID.UUIDString];
+ NSUserDefaults *languagePrefs=[[NSUserDefaults alloc]initWithSuiteName:languageSuite];
+ UIProbe *languagePolicy=[UIProbe new];languagePolicy.lifecyclePreferences=languagePrefs;
+ languagePolicy.cache=[[MTCache alloc]initWithRoot:[root URLByAppendingPathComponent:@"language-policy"]];
+ languagePolicy.gate=[MTRequestGate new];languagePolicy.automaticQueue=[MTTranslationQueue new];
+ [languagePolicy makeStatusMenu];
+ NSDictionary *available=@{@"source":@"en",@"target":@"zh-Hans",@"status":@"supported",@"languages":@[
+  @{@"source":@"en",@"status":@"supported"},@{@"source":@"fr",@"status":@"supported"},@{@"source":@"ja",@"status":@"installed"}]};
+ [languagePolicy applyLanguageStatus:available];
+ if(languagePolicy.preparedLanguageCalls!=1||![languagePolicy.preparedLanguage isEqual:@"en"]){
+  fputs("FAIL: the first available status must prepare the English pack without a menu click\n",stderr);okay=NO;
+ }
+ [languagePolicy applyLanguageStatus:available];
+ if(languagePolicy.preparedLanguageCalls!=1){fputs("FAIL: refreshing status must not start English setup twice\n",stderr);okay=NO;}
+ NSMenuItem *frenchPack=nil;BOOL englishOffered=NO,japaneseInstalled=NO;
+ for(NSMenuItem *item in languagePolicy.otherLanguagesMenu.itemArray){
+  if([item.representedObject isEqual:@"en"])englishOffered=YES;
+  if([item.representedObject isEqual:@"fr"])frenchPack=item;
+  if([item.representedObject isEqual:@"ja"]&&[item.title containsString:@"已安装"])japaneseInstalled=YES;
+ }
+ if(!frenchPack||englishOffered||!japaneseInstalled){
+  fputs("FAIL: the language menu must list optional packs with installed state and omit automatic English\n",stderr);okay=NO;
+ }else [languagePolicy prepareMenuLanguage:frenchPack];
+ if(languagePolicy.preparedLanguageCalls!=2||![languagePolicy.preparedLanguage isEqual:@"fr"]){
+  fputs("FAIL: choosing another language must prepare only the requested pack\n",stderr);okay=NO;
+ }
+ UIProbe *englishInstalled=[UIProbe new];englishInstalled.lifecyclePreferences=languagePrefs;
+ englishInstalled.cache=[[MTCache alloc]initWithRoot:[root URLByAppendingPathComponent:@"language-installed"]];
+ [englishInstalled applyLanguageStatus:@{@"source":@"en",@"target":@"zh-Hans",@"status":@"installed",@"languages":@[
+  @{@"source":@"en",@"status":@"installed"},@{@"source":@"fr",@"status":@"supported"}]}];
+ if(englishInstalled.preparedLanguageCalls||englishInstalled.preparedLanguage){
+  fputs("FAIL: an installed English pack must not open language setup\n",stderr);okay=NO;
+ }
+ UIProbe *gated=[UIProbe new];gated.lifecyclePreferences=languagePrefs;
+ gated.cache=[[MTCache alloc]initWithRoot:[root URLByAppendingPathComponent:@"language-gated"]];
+ gated.gate=[MTRequestGate new];gated.automaticQueue=[MTTranslationQueue new];
+ [gated.cache rememberMessage:englishMail];[gated.cache markPendingForKey:englishMail.key language:@"en"];
+ gated.workerResult=@{@"translations":@[@"等待语言状态后再翻译。"]};
+ [gated.automaticQueue enqueueKey:englishMail.key];
+ [gated setValue:@YES forKey:@"languageStatusPending"];[gated startNextAutomaticTranslation];
+ if(gated.busy||gated.workerCalls){fputs("FAIL: automatic translation must wait for the initial language status\n",stderr);okay=NO;}
+ [gated applyLanguageStatus:@{@"source":@"en",@"target":@"zh-Hans",@"status":@"installed",@"languages":@[
+  @{@"source":@"en",@"status":@"installed"}]}];
+ deadline=[NSDate dateWithTimeIntervalSinceNow:2];
+ while(gated.busy&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+ if(gated.workerCalls!=1||![gated.cache storedDisplayForKey:englishMail.key]){
+  fputs("FAIL: automatic translation must resume after the initial language check\n",stderr);okay=NO;
+ }
+ [gated.cache clear];[languagePolicy.cache clear];[englishInstalled.cache clear];
+ [languagePrefs removePersistentDomainForName:languageSuite];
  NSData *cachedChinese=[@"Cached Chinese MIME display" dataUsingEncoding:NSUTF8StringEncoding];
  [automatic.cache setDisplay:cachedChinese forKey:existingKey];
  [automatic toggleTranslationForKey:existingKey];
@@ -141,14 +197,15 @@ int main(void) {@autoreleasepool {
     ![automatic respondsToSelector:NSSelectorFromString(@"setLanguageTask:")]){
   fputs("FAIL: host shutdown must own and terminate translation/language processes\n",stderr);okay=NO;
  }else{
-  NSTask *worker=[NSTask new],*language=[NSTask new];
-  for(NSTask *task in @[worker,language]){task.executableURL=[NSURL fileURLWithPath:@"/bin/sleep"];task.arguments=@[@"30"];[task launchAndReturnError:nil];}
+  NSTask *worker=[NSTask new],*language=[NSTask new],*status=[NSTask new];
+  for(NSTask *task in @[worker,language,status]){task.executableURL=[NSURL fileURLWithPath:@"/bin/sleep"];task.arguments=@[@"30"];[task launchAndReturnError:nil];}
   [automatic setValue:worker forKey:@"translationTask"];[automatic setValue:language forKey:@"languageTask"];
+  [automatic setValue:[[MTProcessRunner alloc]initWithTask:status] forKey:@"modelCheckRunner"];
   [automatic applicationWillTerminate:[NSNotification notificationWithName:NSApplicationWillTerminateNotification object:NSApp]];
   NSDate *end=[NSDate dateWithTimeIntervalSinceNow:3];
-  while((worker.running||language.running)&&end.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-  if(worker.running||language.running||!automatic.stopping||automatic.cache.recentMessages.count){fputs("FAIL: quitting must stop owned children and clear cache\n",stderr);okay=NO;}
-  for(NSTask *task in @[worker,language])if(task.running)[task terminate];
+  while((worker.running||language.running||status.running)&&end.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+  if(worker.running||language.running||status.running||!automatic.stopping||automatic.cache.recentMessages.count){fputs("FAIL: quitting must stop owned children and clear cache\n",stderr);okay=NO;}
+  for(NSTask *task in @[worker,language,status])if(task.running)[task terminate];
  }
  if(![automatic respondsToSelector:NSSelectorFromString(@"quitManually:")]||
     ![automatic respondsToSelector:NSSelectorFromString(@"setLifecyclePreferences:")]){

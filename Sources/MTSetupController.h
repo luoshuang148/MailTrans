@@ -10,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic,strong) MTAppManagement *management;
 @property(nonatomic,readonly) BOOL needsSetup;
 - (void)showWindow;
+- (void)refresh:(id)sender;
 - (void)markSetupComplete;
 @end
 NS_ASSUME_NONNULL_END

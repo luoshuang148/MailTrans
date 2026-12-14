@@ -18,13 +18,13 @@ Open an English email and the original stays visible while MailTrans translates 
 
 1. Extract the ZIP, move `MailTrans.app` to Applications and open it.
 2. Enable **MailTrans** in **Mail → Settings → Extensions**.
-3. In MailTrans, choose **准备英中语言包** if a download is needed, then **完成设置**. Select one English message in the Mail viewer and press **⌃⌘T**.
+3. In MailTrans, the English→Chinese language pack is prepared automatically on first launch. Confirm any system download prompt, then choose **完成设置**. Select one English message in the Mail viewer and press **⌃⌘T**.
 
 macOS may request Automation access so MailTrans can identify the selected message. The app is ad-hoc signed and **not notarized by Apple**. If macOS blocks it, [build from source](#build-from-source).
 
 ## What to expect
 
-- **Quiet translation.** A missing language pack leaves the original visible. Reading, switching and retrying never open the download window. Start downloads from the menu bar.
+- **Quiet translation.** A missing language pack leaves the original visible. Reading, switching and retrying never open the download window. Prepare other languages on demand from **下载其他语言包** in the menu bar, or retry English→Chinese preparation from **设置与帮助…**.
 - **Familiar layout.** MailTrans keeps tables, links, inline images and attachments where possible. Translated text may wrap differently.
 - **On-device processing.** Apple’s local models translate the body. MailTrans never sends it to a cloud translation service or rewrites the mailbox original. Clear the temporary cache from the menu bar.
 

@@ -31,6 +31,14 @@ static const EventHotKeyID MTTranslationHotKey = {'MTrn', 1};
 @property NSUserDefaults *lifecyclePreferences;
 @property MTProcessRunner *translationRunner;
 @property MTProcessRunner *languageRunner;
+@property MTProcessRunner *modelCheckRunner;
+@property BOOL modelStatusRefreshPending;
+@property NSArray<NSDictionary *> *languageOptions;
+@property NSMenu *otherLanguagesMenu;
+@property BOOL languageStatusPending;
+@property BOOL initialLanguageStatusHandled;
+@property BOOL englishPreparationPending;
+@property BOOL englishPreparationAttempted;
 @property MTSetupController *setupController;
 @property BOOL workingAutomatic;
 @property BOOL hasFailure;
@@ -212,6 +220,109 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
         [self startNextAutomaticTranslation];
     }];
 }
+- (void)rebuildOtherLanguagesMenu {
+    NSMenu *menu=self.otherLanguagesMenu;
+    if(!menu)return;
+    [menu removeAllItems];
+    if(!self.languageOptions){
+        NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:@"正在检查可用语言…" action:nil keyEquivalent:@""];
+        item.enabled=NO;[menu addItem:item];return;
+    }
+    NSLocale *locale=[NSLocale localeWithLocaleIdentifier:@"zh-Hans"];
+    NSMutableArray<NSMenuItem *> *items=[NSMutableArray new];
+    for(NSDictionary *entry in self.languageOptions){
+        NSString *source=entry[@"source"];NSString *status=entry[@"status"];
+        if(![source isKindOfClass:NSString.class]||[source isEqual:@"en"]||
+           !([status isEqual:@"installed"]||[status isEqual:@"supported"]))continue;
+        NSString *name=[locale displayNameForKey:NSLocaleIdentifier value:source]?:source;
+        NSString *title=[NSString stringWithFormat:@"%@ → 中文%@",name,[status isEqual:@"installed"]?@"（已安装）":@"…"];
+        NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:title action:@selector(prepareMenuLanguage:) keyEquivalent:@""];
+        item.target=self;item.representedObject=source;item.toolTip=[status isEqual:@"installed"]?@"打开语言准备窗口可重新准备此语言包。":@"打开苹果原生语言准备窗口，按需下载此语言包。";
+        [items addObject:item];
+    }
+    [items sortUsingComparator:^NSComparisonResult(NSMenuItem *left,NSMenuItem *right){
+        return [left.title localizedStandardCompare:right.title];
+    }];
+    for(NSMenuItem *item in items)[menu addItem:item];
+    if(!items.count){
+        NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:@"暂无可下载的其他语言包" action:nil keyEquivalent:@""];
+        item.enabled=NO;[menu addItem:item];
+    }
+}
+- (void)applyLanguageStatus:(NSDictionary *)result {
+    if(self.stopping)return;
+    BOOL first=!self.initialLanguageStatusHandled;
+    NSString *englishStatus=nil;NSMutableArray<NSDictionary *> *options=[NSMutableArray new];
+    if([result isKindOfClass:NSDictionary.class]&&[result[@"source"] isEqual:@"en"]&&[result[@"target"] isEqual:@"zh-Hans"]){
+        englishStatus=[result[@"status"] isKindOfClass:NSString.class]?result[@"status"]:nil;
+        NSCharacterSet *allowed=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"];
+        for(id raw in [result[@"languages"] isKindOfClass:NSArray.class]?result[@"languages"]:@[]){
+            if(![raw isKindOfClass:NSDictionary.class])continue;
+            NSString *source=raw[@"source"];NSString *status=raw[@"status"];
+            if(![source isKindOfClass:NSString.class]||!source.length||source.length>35||
+               [source rangeOfCharacterFromSet:allowed.invertedSet].location!=NSNotFound||
+               !([status isEqual:@"installed"]||[status isEqual:@"supported"]))continue;
+            [options addObject:@{@"source":source,@"status":status}];
+        }
+    }
+    self.languageOptions=options;
+    [self rebuildOtherLanguagesMenu];
+    if(first){
+        self.initialLanguageStatusHandled=YES;self.languageStatusPending=NO;
+        if([englishStatus isEqual:@"supported"]&&!self.englishPreparationAttempted)self.englishPreparationPending=YES;
+    }
+    [self startPendingEnglishPreparation];
+    [self startNextAutomaticTranslation];
+}
+- (void)refreshLanguageOptions {
+    if(self.stopping)return;
+    if(self.modelCheckRunner){self.modelStatusRefreshPending=YES;return;}
+    NSURL *worker=[self workerURL];
+    if(!worker){[self applyLanguageStatus:nil];return;}
+    NSTask *task=[NSTask new];task.executableURL=worker;task.arguments=@[@"--model-status"];
+    MTProcessRunner *runner=[[MTProcessRunner alloc]initWithTask:task];runner.timeout=15;runner.outputLimit=512*1024;
+    self.modelCheckRunner=runner;
+    __weak ProbeAppDelegate *weakSelf=self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+        NSDictionary *raw=[runner runWithInput:NSData.data];
+        NSDictionary *status=nil;
+        if(!raw[@"errorCode"]&&[raw[@"exitStatus"]intValue]==0){
+            id value=[NSJSONSerialization JSONObjectWithData:raw[@"output"]?:NSData.data options:0 error:nil];
+            if([value isKindOfClass:NSDictionary.class])status=value;
+        }
+        dispatch_async(dispatch_get_main_queue(),^{
+            ProbeAppDelegate *strongSelf=weakSelf;if(!strongSelf)return;
+            if(strongSelf.modelCheckRunner==runner)strongSelf.modelCheckRunner=nil;
+            if(strongSelf.stopping)return;
+            BOOL refreshAgain=strongSelf.modelStatusRefreshPending;strongSelf.modelStatusRefreshPending=NO;
+            [strongSelf applyLanguageStatus:status];
+            if(refreshAgain&&!strongSelf.stopping)[strongSelf refreshLanguageOptions];
+        });
+    });
+}
+- (void)startPendingEnglishPreparation {
+    if(self.englishPreparationPending){
+        if(self.englishPreparationAttempted)self.englishPreparationPending=NO;
+        else if(self.busy)return;
+        else {
+            self.englishPreparationPending=NO;self.englishPreparationAttempted=YES;
+            __weak ProbeAppDelegate *weakSelf=self;
+            [self prepareLanguage:@"en" completion:^(BOOL ready){
+                ProbeAppDelegate *strongSelf=weakSelf;if(!strongSelf||strongSelf.stopping)return;
+                if(ready)strongSelf.statusText=@"英中语言包已准备好。";
+                [strongSelf startNextAutomaticTranslation];
+            }];
+            return;
+        }
+    }
+}
+- (void)prepareMenuLanguage:(NSMenuItem *)sender {
+    NSString *language=[sender.representedObject isKindOfClass:NSString.class]?sender.representedObject:nil;
+    if(!language.length)return;
+    [self prepareLanguage:language completion:^(BOOL ready){
+        if(ready)self.statusText=@"语言包已安装。按 ⌃⌘T 翻译当前邮件。";
+    }];
+}
 - (void)showSetup {
     if(!self.setupController){
         self.setupController=[[MTSetupController alloc]initWithPreferences:self.lifecyclePreferences];
@@ -245,6 +356,8 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
                                 @{@"title":@"取消当前翻译",@"action":NSStringFromSelector(@selector(cancelCurrentTranslation:))}]){
         NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:entry[@"title"] action:NSSelectorFromString(entry[@"action"]) keyEquivalent:@""];item.target=self;[menu addItem:item];
     }
+    NSMenuItem *languages=[[NSMenuItem alloc]initWithTitle:@"下载其他语言包" action:nil keyEquivalent:@""];
+    self.otherLanguagesMenu=[NSMenu new];languages.submenu=self.otherLanguagesMenu;languages.toolTip=@"英中语言包自动准备；其他语言在此按需下载。";[menu addItem:languages];
     self.lastFailureItem=[[NSMenuItem alloc]initWithTitle:@"" action:nil keyEquivalent:@""];
     self.lastFailureItem.enabled=NO;self.lastFailureItem.hidden=YES;[menu addItem:self.lastFailureItem];
     self.downloadLanguageItem=[[NSMenuItem alloc]initWithTitle:@"" action:@selector(downloadMissingLanguage:) keyEquivalent:@""];
@@ -255,6 +368,7 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     [menu addItem:NSMenuItem.separatorItem];
     NSMenuItem *quit=[[NSMenuItem alloc]initWithTitle:@"退出 MailTrans" action:@selector(quitManually:) keyEquivalent:@""];quit.target=self;[menu addItem:quit];
     self.statusMenu=menu;
+    [self rebuildOtherLanguagesMenu];
     [self updateFailureMenu];
     return menu;
 }
@@ -280,9 +394,11 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     self.mailWasRunning=self.mailSessionToken.length>0;
     [NSWorkspace.sharedWorkspace addObserver:self forKeyPath:@"runningApplications" options:0 context:MTMailLifetimeContext];
     self.mailObserving=YES;
+    self.languageStatusPending=YES;
     [self refreshState];[self scheduleAutomaticTranslations];[self startDecodeRecovery];
     [NSTimer scheduledTimerWithTimeInterval:60 target:self selector:@selector(cleanExpired:) userInfo:nil repeats:YES];
     if(!self.mailSessionToken.length||![self.lifecyclePreferences boolForKey:@"MTSetupCompleted"])[self showSetup];
+    [self refreshLanguageOptions];
 }
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if(context!=MTMailLifetimeContext){[super observeValueForKeyPath:keyPath ofObject:object change:change context:context];return;}
@@ -332,10 +448,11 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     if(self.mailObserving){[NSWorkspace.sharedWorkspace removeObserver:self forKeyPath:@"runningApplications" context:MTMailLifetimeContext];self.mailObserving=NO;}
     @synchronized(self){
         self.stopping=YES;[self.translationRunner cancel];[self.languageRunner cancel];
+        [self.modelCheckRunner cancel];if(self.modelCheckRunner.task.running)[self.modelCheckRunner.task terminate];
         if(self.translationTask.running)[self.translationTask terminate];
         if(self.languageTask.running)[self.languageTask terminate];
     }
-    [self.translationRunner cancelAndWait];[self.languageRunner cancelAndWait];
+    [self.translationRunner cancelAndWait];[self.languageRunner cancelAndWait];[self.modelCheckRunner cancelAndWait];
     [self.cache clear];
     if(self.mailSessionToken.length)[self reloadMail];
 }
@@ -557,7 +674,7 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     });
 }
 - (void)startNextAutomaticTranslation {
-    if(self.busy||self.stopping||!self.automaticTranslationEnabled)return;
+    if(self.busy||self.stopping||!self.automaticTranslationEnabled||self.languageStatusPending||self.englishPreparationPending)return;
     NSString *key=nil;
     while((key=[self.automaticQueue takeNextKey])){
         if([self.cache prefersOriginalForKey:key]||[self.cache hasStoredDisplayForKey:key]||![self.cache hasSourceForKey:key]){[self.cache clearPendingForKey:key];continue;}
@@ -615,6 +732,7 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
             @synchronized(self){self.translationTask=nil;self.translationRunner=nil;}
             BOOL showTranslation=self.showWorkingTranslation;
             self.busy=NO;self.workingKey=nil;self.workingAutomatic=NO;self.showWorkingTranslation=NO;
+            [self startPendingEnglishPreparation];
             if(![self.gate isCurrent:token forKey:requestKey]){self.statusText=@"已保留原文，取消了迟到的翻译结果。";[self startNextAutomaticTranslation];return;}
             if(automatic&&[result[@"errorCode"] isEqual:@"source_missing"]){[self.cache clearPendingForKey:requestKey];[self startNextAutomaticTranslation];return;}
             if([result[@"errorCode"] isEqual:@"model_missing"]){
@@ -640,8 +758,12 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     if(self.busy){self.statusText=@"请先取消或等待当前翻译，再准备语言包。";completion(NO);return;}
     NSCharacterSet *allowed=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"];
     if(language.length>35||[language rangeOfCharacterFromSet:allowed.invertedSet].location!=NSNotFound){completion(NO);return;}
+    if([language isEqual:@"en"]){self.englishPreparationAttempted=YES;self.englishPreparationPending=NO;}
+    NSLocale *locale=[NSLocale localeWithLocaleIdentifier:@"zh-Hans"];
+    NSString *languageName=[locale displayNameForKey:NSLocaleIdentifier value:language]?:language;
     NSURL *helper=[[NSBundle mainBundle].bundleURL URLByAppendingPathComponent:@"Contents/Helpers/LanguageSetup.app/Contents/MacOS/LanguageSetup"];
     self.busy=YES;
+    self.statusText=[NSString stringWithFormat:@"正在准备%@ → 中文语言包…",languageName];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
         NSTask *task=[NSTask new];task.executableURL=helper;task.arguments=@[language];
         MTProcessRunner *runner=[[MTProcessRunner alloc]initWithTask:task];runner.timeout=900;runner.outputLimit=1024*1024;
@@ -655,6 +777,9 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
             if(self.stopping)return;
             self.busy=NO;self.statusText=ready?@"本地语言包已准备好。":@"语言包准备未完成，原文已保留。";
             if(ready&&self.lastFailureCode.length)[self clearFailureState];
+            [self startPendingEnglishPreparation];
+            [self refreshLanguageOptions];
+            if(self.setupController.window.visible)[self.setupController refresh:self];
             completion(ready);
         });
     });

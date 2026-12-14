@@ -41,7 +41,7 @@
  NSTextField *mail=nil,*extension=nil,*model=nil;
  [self addSection:@"1 · 打开“邮件”" detail:@"正在检查“邮件”状态…" status:&mail buttons:@[[self button:@"打开“邮件”" action:@selector(openMail:)]] to:stack];self.mailStatus=mail;
  [self addSection:@"2 · 启用 MailTrans 扩展" detail:@"在“邮件”→“设置”→“扩展”中勾选 MailTrans。" status:&extension buttons:@[[self button:@"查看启用步骤" action:@selector(showExtensionHelp:)]] to:stack];self.extensionStatus=extension;
- [self addSection:@"3 · 准备本地英中语言包" detail:@"正在检查语言包…" status:&model buttons:@[[self button:@"准备英中语言包" action:@selector(prepareLanguage:)],[self button:@"刷新状态" action:@selector(refresh:)]] to:stack];self.modelStatus=model;
+ [self addSection:@"3 · 英中语言包（自动准备）" detail:@"正在检查语言包…" status:&model buttons:@[[self button:@"准备英中语言包" action:@selector(prepareLanguage:)],[self button:@"刷新状态" action:@selector(refresh:)]] to:stack];self.modelStatus=model;
  self.lifecycleToggle=[NSButton checkboxWithTitle:@"随“邮件”自动启动和退出（推荐）" target:self action:@selector(toggleLifecycle:)];self.lifecycleToggle.enabled=NO;[stack addArrangedSubview:self.lifecycleToggle];
  NSTextField *automatic=[self label:@"“邮件”打开时自动就绪，退出后随缓存一起退出；不常驻、不改邮箱。自动翻译可在菜单栏单独暂停。" font:[NSFont systemFontOfSize:11]];automatic.textColor=NSColor.secondaryLabelColor;[stack addArrangedSubview:automatic];
  [stack addArrangedSubview:[self row:@[[self button:@"打开示例邮件" action:@selector(openSample:)],[self button:@"检查更新" action:@selector(openReleases:)],[self button:@"使用帮助" action:@selector(openHelp:)]]]];
@@ -87,7 +87,7 @@
    self.mailStatus.stringValue=[snapshot[@"mailRunning"]boolValue]?@"“邮件”正在运行。":@"“邮件”尚未打开；可以先完成下面的设置。";
    self.extensionStatus.stringValue=[snapshot[@"extensionRegistered"]boolValue]?@"此应用的扩展已注册。请在“邮件”→“设置”→“扩展”中确认已勾选 MailTrans。":@"尚未确认此应用的扩展注册。请打开“邮件”，在“设置”→“扩展”中勾选 MailTrans。";
    NSString *state=snapshot[@"modelStatus"];
-   self.modelStatus.stringValue=[state isEqual:@"installed"]?@"英中语言包已安装，可离线翻译。":([state isEqual:@"supported"]?@"需要下载英中语言包；点“准备英中语言包”继续。":([state isEqual:@"unsupported"]?@"此系统不支持英中语言组合，请检查系统版本与语言设置。":@"暂时无法检查语言包。可点“准备英中语言包”，完成后刷新状态。"));
+    self.modelStatus.stringValue=[state isEqual:@"installed"]?@"英中语言包已安装，可离线翻译。":([state isEqual:@"supported"]?@"首次打开会自动准备英中语言包；如未开始，可点“准备英中语言包”重试。":([state isEqual:@"unsupported"]?@"此系统不支持英中语言组合，请检查系统版本与语言设置。":@"暂时无法检查语言包。可点“准备英中语言包”，完成后刷新状态。"));
    NSString *launch=snapshot[@"automaticLaunch"];
    self.lifecycleEnabled=[launch isEqual:@"enabled"];
    // Follow Mail is the intended default: keep it pre-checked until the user

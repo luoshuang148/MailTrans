@@ -142,17 +142,26 @@ struct AppleLocalProvider: TranslationProvider {
     static func main() async {
         if CommandLine.arguments.dropFirst() == ["--model-status"] {
             let availability = LanguageAvailability(preferredStrategy: .lowLatency)
-            let status: String
-            switch await availability.status(from: Locale.Language(identifier: "en"),
-                                             to: Locale.Language(identifier: "zh-Hans")) {
-            case .installed: status = "installed"
-            case .supported: status = "supported"
-            case .unsupported: status = "unsupported"
-            @unknown default: status = "unknown"
+            let target = Locale.Language(identifier: "zh-Hans")
+            func label(_ status: LanguageAvailability.Status) -> String {
+                switch status {
+                case .installed: return "installed"
+                case .supported: return "supported"
+                case .unsupported: return "unsupported"
+                @unknown default: return "unknown"
+                }
             }
+            let status = label(await availability.status(from: Locale.Language(identifier: "en"), to: target))
+            var languages: [[String: String]] = []
+            for language in await availability.supportedLanguages {
+                let pair = await availability.status(from: language, to: target)
+                guard pair == .installed || pair == .supported else { continue }
+                languages.append(["source": language.minimalIdentifier, "status": label(pair)])
+            }
+            languages.sort { ($0["source"] ?? "") < ($1["source"] ?? "") }
             // Setup is read-only: never consume MIME input or initiate a translation.
-            let result = ["source": "en", "target": "zh-Hans", "status": status]
-            if let data = try? JSONEncoder().encode(result) {
+            let result: [String: Any] = ["source": "en", "target": "zh-Hans", "status": status, "languages": languages]
+            if let data = try? JSONSerialization.data(withJSONObject: result) {
                 FileHandle.standardOutput.write(data)
                 FileHandle.standardOutput.write(Data([10]))
             }
