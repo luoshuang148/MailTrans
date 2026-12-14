@@ -29,5 +29,20 @@ __pycache__/
 
 # Build output stays local; source, assets, and fixtures are versioned
 /outputs/
-# Project documentation is maintained outside this repository
+# Local documentation
 /docs/
+*.md
+*.markdown
+*.rst
+*.adoc
+*.doc
+*.docx
+*.pdf
+# Public README, project instructions, and GitHub community files
+!/README.md
+!/README.en.md
+!/AGENTS.md
+!/CONTRIBUTING.md
+!/CODE_OF_CONDUCT.md
+!/SECURITY.md
+!/.github/**/*.md
