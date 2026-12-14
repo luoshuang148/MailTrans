@@ -1,18 +1,16 @@
-# MailTrans v0.11.2 — release draft (not published)
+# MailTrans v0.11.2
 
-Source version 0.11.2, build 13. Public download remains v0.11.1. Verify the final commit, CI, ZIP checksum, signing and live Mail/model behavior before publishing a new binary.
+- Press **⌃⌘T (Control–Command–T)** in the Mail viewer to switch between the original and Chinese translation. The reading pane no longer contains injected buttons. macOS may request Automation permission on first use.
+- MailTrans follows Mail’s lifecycle and keeps automatic translation requests until the host is ready. Mixed-language messages translate segments whose language packs are installed.
 
-- Bounded recovery when Mail restores a message before MIME content is available.
-- Re-register an enabled extension if its process exits; never enable a user-disabled extension.
-- At most six reload attempts per Mail session, with manual reload as a fallback.
-- Original-first reading; Apple local translation; no cloud translation API or project telemetry.
+在 Mail 阅读窗口中单选一封邮件，按 **⌃⌘T** 切换原文和译文。首次使用时，macOS 可能询问是否允许 MailTrans 控制“邮件”。
 
-Requires Apple Silicon and macOS 26.4+. Source build needs full Xcode and macOS SDK 26.5+. Experimental; ad-hoc signed, not notarized. Live Mail rendering, independent installation and model behavior require separate acceptance; a build alone does not establish them. See compatibility.md for actual test evidence.
+Development pre-release for Apple Silicon and macOS 26.4 or later. Build 13 is ad-hoc signed and not notarized. GitHub CI passed native regressions, app build and archive verification. End-to-end keyboard switching in Apple Mail remains unverified.
 
-Suggested command after validation and user confirmation (NOT executed; verify asset filenames):
+Download the ZIP and its matching checksum, then run:
 
 ```sh
-gh release create v0.11.2 --repo luoshuang148/MailTrans --target VERIFIED_COMMIT --prerelease --title 'MailTrans v0.11.2 — Reading-view recovery' --notes-file docs/release-notes-v0.11.2.md --draft
+shasum -a 256 -c MailTrans-0.11.2-macos-arm64-development.zip.sha256
 ```
 
-Attach verified ZIP and SHA256SUMS from the documented packaging process. A draft is not a public release; publication remains a separate decision. Do not reuse previous release checksums.
+[CI build and verification](https://github.com/luoshuang148/MailTrans/actions/runs/48590334080)

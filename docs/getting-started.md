@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [简体中文](getting-started.zh-CN.md)
 
-MailTrans 0.11.1 is an experimental development preview. The [release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.1) provides an ad-hoc signed app ZIP and SHA-256 file. It is **not Developer ID signed or notarized**; downloaded-app acceptance and independent Mac installation remain unverified. If macOS blocks the preview, build from source rather than disabling security controls.
+MailTrans 0.11.2 is an experimental development preview. The [release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2) provides an ad-hoc signed app ZIP and SHA-256 file. It is **not Developer ID signed or notarized**; downloaded-app acceptance and independent Mac installation remain unverified. If macOS blocks the preview, build from source rather than disabling security controls.
 
 ## Requirements
 
@@ -33,7 +33,7 @@ Output: `outputs/MailTrans.app`. Intermediate files are kept in the ignored `wor
 
 For an existing installation, follow [Update](#update) first.
 
-1. Download the app ZIP and its matching `.sha256` file from the [development release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.1). In the download folder, check `shasum -a 256 -c MailTrans-0.11.1-macos-arm64-development.zip.sha256`, then extract the ZIP with Archive Utility. Source builders can use their generated app instead.
+1. Download the app ZIP and its matching `.sha256` file from the [development release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2). In the download folder, check `shasum -a 256 -c MailTrans-0.11.2-macos-arm64-development.zip.sha256`, then extract the ZIP with Archive Utility. Source builders can use their generated app instead.
 2. Move `MailTrans.app` to `/Applications` and open that copy. Do not enable automatic launch from Downloads or a temporary/translocated path. The development signature checks integrity, not publisher identity. If macOS blocks launch, report the exact message or build from source; do not disable system-wide protections.
 3. First-run **MailTrans 设置** (Setup) works even with Mail closed. Use **打开“邮件”** to open Mail, then go to **Mail → Settings → Extensions** and enable **MailTrans**. The setup registration check cannot prove that Mail's enable checkbox is on; confirm it there.
 4. Check the English→Chinese model status. **准备英中语言包** opens Apple's native model preparation; initial preparation may require a download. Cancelling preserves the original message.

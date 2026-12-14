@@ -2,7 +2,7 @@
 
 User-facing changes are listed below. Version numbers describe application builds; they do not imply a published binary release. See [Git history](https://github.com/luoshuang148/MailTrans/commits/main/) for implementation details.
 
-## Unreleased — Keyboard switching and Mail lifecycle
+## v0.11.2 — Keyboard switching and Mail lifecycle (2026-12-15)
 
 - Press **Control–Command–T** in the Mail viewer to switch between the original and the Chinese translation. The reading pane no longer contains injected buttons. macOS may ask for Automation permission on first use.
 
@@ -16,9 +16,7 @@ User-facing changes are listed below. Version numbers describe application build
 
 中文：菜单栏宿主改为自行跟随 Mail：Mail 退出后短暂等待并再次确认，若无设置窗口便退出；由 Mail 退出触发的关闭不会阻止下次启动。Mail 已关闭时手动打开仍可完成设置，之后 Mail 退出该会话照常结束。首次设置默认勾选“随‘邮件’自动启动和退出”，完成设置时安装监听器；失败则保留窗口并提示，关闭设置时立即重新检查生命周期。扩展为未翻译的英文邮件写入只含语言代码和时间的 `<key>.pending` 请求，宿主不在时自动翻译也不会丢失；宿主按最新优先、一次一封处理，只对英文请求启动，请求随 30 分钟缓存过期，并在译文写入、用户选择原文、邮件消失或清空缓存时删除。移除启动、刷新和定期清理时对全部缓存邮件的英文重扫描。翻译引擎、云端策略与邮箱写回行为未变，应用仍未公证。
 
-## v0.11.2 — Automatic reading-view recovery (2026-10-21)
-
-Source build 13; not published as a GitHub release. Latest downloadable pre-release remains v0.11.1 / build 12.
+### Reading-view recovery
 
 - Recover automatically when Mail restores a message before its MIME data is available and reports no reading view. The extension records a content-free `.last-handled` timestamp only after it has produced or intentionally skipped a reading view; the host checks that marker and the extension process, then asks Mail to reload visible messages until the reading view is rebuilt.
 - If the extension process has exited, re-register the enabled extension through `pluginkit` and reload again. Never re-enable an extension the user disabled.

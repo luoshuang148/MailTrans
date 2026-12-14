@@ -1,6 +1,6 @@
 # Compatibility and acceptance checklist
 
-Source version: **0.11.2 / build 13**. Published development pre-release: **0.11.1 / build 12**. Historical acceptance rows below retain the revisions actually tested.
+Source version: **0.11.2 / build 13**. Published development pre-release: **0.11.2 / build 13**. Historical acceptance rows below retain the revisions actually tested.
 
 MailTrans 0.11.2 (build 13) targets Apple Silicon and macOS 26.4 or newer with Apple Mail and locally available English→Chinese translation. A full source build requires macOS SDK 26.5 or newer. Intel Macs and older macOS versions are unsupported. Language preparation may need Apple's model download; translating uses the local worker afterward.
 

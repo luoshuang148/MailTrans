@@ -2,7 +2,7 @@
 
 [首页](../README.zh-CN.md) · [English](getting-started.md)
 
-0.11.1 为开发预发布版。[Release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.1) 提供应用 ZIP 与 SHA-256 文件，应用为临时签名，**没有 Developer ID 分发签名或公证**，下载后的系统接受情况及独立 Mac 安装尚待验证。系统阻止时可从源码构建，不关闭系统级安全保护。
+0.11.2 为开发预发布版。[Release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2) 提供应用 ZIP 与 SHA-256 文件，应用为临时签名，**没有 Developer ID 分发签名或公证**，下载后的系统接受情况及独立 Mac 安装尚待验证。系统阻止时可从源码构建，不关闭系统级安全保护。
 
 ## 环境要求
 
@@ -33,7 +33,7 @@ python3 Sources/build.py
 
 已有安装时，请先阅读[更新](#更新)。
 
-1. 从[开发版 Release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.1) 下载应用 ZIP 与配套 `.sha256` 文件。在下载目录执行 `shasum -a 256 -c MailTrans-0.11.1-macos-arm64-development.zip.sha256` 核对完整性，再用 macOS 归档实用工具解压。源码用户可使用自己的构建产物。
+1. 从[开发版 Release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2) 下载应用 ZIP 与配套 `.sha256` 文件。在下载目录执行 `shasum -a 256 -c MailTrans-0.11.2-macos-arm64-development.zip.sha256` 核对完整性，再用 macOS 归档实用工具解压。源码用户可使用自己的构建产物。
 2. 将 `MailTrans.app` 移入 `/Applications`，打开该副本。不要从下载目录或临时转移路径启用自动联动。临时签名只验证包完整性，不提供开发者身份；macOS 阻止时，请反馈准确提示或从源码构建，不关闭系统级保护。
 3. 首次显示 **MailTrans 设置**，Mail 尚未运行也可使用。点击**打开“邮件”**，在**邮件 → 设置 → 扩展**中勾选 **MailTrans**。设置页的注册检查不能证明已勾选，仍需在 Mail 中确认。
 4. 查看英中语言包状态，点击**准备英中语言包**打开苹果原生准备窗口。首次可能需要下载；取消则保留原文。
