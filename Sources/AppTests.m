@@ -24,12 +24,16 @@
 @property NSDictionary *workerResult;
 @property NSUInteger workerCalls;
 @property NSUInteger setupCalls;
+@property(copy) NSString *preparedLanguage;
 @property NSUInteger reloadCalls;
 @end
 @implementation UIProbe
 -(void)reloadMail{self.reloadCalls++;}
 -(BOOL)extensionProcessRunning{return YES;}
 -(void)showSetup{self.setupCalls++;}
+-(void)prepareLanguage:(NSString *)language completion:(void (^)(BOOL))completion{
+ self.preparedLanguage=language;completion(NO);
+}
 -(NSUserDefaults *)appPreferences{return self.lifecyclePreferences;}
 -(NSURL *)cacheURL{return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"mailtrans-startup-test-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];}
 -(NSString *)mailSessionToken{return @"test-mail-session";}
@@ -90,9 +94,31 @@ int main(void) {@autoreleasepool {
  deadline=[NSDate dateWithTimeIntervalSinceNow:2];
  while(automatic.busy&&[deadline timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
  automatic.workerResult=@{@"provider":@"apple-local",@"errorCode":@"model_missing",@"source":@"fr",@"target":@"zh-Hans",@"message":@"需要本地语言包。"};
- [automatic translateKey:existingKey automatic:YES];deadline=[NSDate dateWithTimeIntervalSinceNow:2];
- while(automatic.busy&&[deadline timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
- if(![automatic.statusText containsString:@"⌃⌘T"]||[automatic.statusText containsString:@"英中语言包"]){fputs("FAIL: missing non-English quoted-language model must direct to correct manual setup action\n",stderr);okay=NO;}
+ NSMenu *translationMenu=[automatic makeStatusMenu];
+ for(NSString *mode in @[@"automatic",@"shortcut",@"retry",@"shortcut-during-automatic"]){
+  NSUInteger calls=automatic.workerCalls;
+  [automatic.cache markPendingForKey:existingKey language:@"en"];
+  if([mode isEqual:@"retry"])[automatic retryLastFailure:nil];
+  else if([mode isEqual:@"shortcut"])[automatic toggleTranslationForKey:existingKey];
+  else {
+   [automatic translateKey:existingKey automatic:YES];
+   if([mode isEqual:@"shortcut-during-automatic"])[automatic toggleTranslationForKey:existingKey];
+  }
+  deadline=[NSDate dateWithTimeIntervalSinceNow:2];
+  while(automatic.busy&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  if(automatic.busy||automatic.workerCalls!=calls+1||automatic.preparedLanguage||automatic.setupCalls||automatic.hasFailure||
+     ![automatic.lastFailureCode isEqual:@"model_missing"]||![automatic.lastFailedKey isEqual:existingKey]||
+     [automatic.cache displayForKey:existingKey]||automatic.cache.pendingRequests.count){
+   fprintf(stderr,"FAIL: %s must keep the original without opening language setup or leaving work pending\n",mode.UTF8String);okay=NO;
+  }
+ }
+ NSMenuItem *download=automatic.downloadLanguageItem;
+ if(download.hidden||![download.title containsString:@"法语"]||![automatic validateMenuItem:download]){
+  fputs("FAIL: the menu must offer the missing language pair\n",stderr);okay=NO;
+ }else [translationMenu performActionForItemAtIndex:[translationMenu indexOfItem:download]];
+ if(![automatic.preparedLanguage isEqual:@"fr"]){fputs("FAIL: an explicit download must open setup for the requested language\n",stderr);okay=NO;}
+ [automatic dismissFailure:nil];
+ if(!download.hidden){fputs("FAIL: dismissal must hide the language download action\n",stderr);okay=NO;}
  NSData *cachedChinese=[@"Cached Chinese MIME display" dataUsingEncoding:NSUTF8StringEncoding];
  [automatic.cache setDisplay:cachedChinese forKey:existingKey];
  [automatic toggleTranslationForKey:existingKey];

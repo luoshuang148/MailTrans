@@ -1,8 +1,8 @@
 # MailTrans 安装与使用
 
-[首页](../README.zh-CN.md) · [English](getting-started.md)
+[首页](../README.md) · [English](getting-started.md)
 
-0.11.2 为开发预发布版。[Release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2) 提供应用 ZIP 与 SHA-256 文件，应用为临时签名，**没有 Developer ID 分发签名或公证**，下载后的系统接受情况及独立 Mac 安装尚待验证。系统阻止时可从源码构建，不关闭系统级安全保护。
+[下载最新版](https://github.com/luoshuang148/MailTrans/releases/latest)。应用采用临时签名，**未经 Apple 公证**。若 macOS 阻止打开，可[从源码构建](#从源码构建)。
 
 ## 环境要求
 
@@ -33,7 +33,7 @@ python3 Sources/build.py
 
 已有安装时，请先阅读[更新](#更新)。
 
-1. 从[开发版 Release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2) 下载应用 ZIP 与配套 `.sha256` 文件。在下载目录执行 `shasum -a 256 -c MailTrans-0.11.2-macos-arm64-development.zip.sha256` 核对完整性，再用 macOS 归档实用工具解压。源码用户可使用自己的构建产物。
+1. 在 [Release](https://github.com/luoshuang148/MailTrans/releases/latest) 下载名称以 `MailTrans-` 开头的应用 ZIP，双击解压。
 2. 将 `MailTrans.app` 移入 `/Applications`，打开该副本。不要从下载目录或临时转移路径启用自动联动。临时签名只验证包完整性，不提供开发者身份；macOS 阻止时，请反馈准确提示或从源码构建，不关闭系统级保护。
 3. 首次显示 **MailTrans 设置**，Mail 尚未运行也可使用。点击**打开“邮件”**，在**邮件 → 设置 → 扩展**中勾选 **MailTrans**。设置页的注册检查不能证明已勾选，仍需在 Mail 中确认。
 4. 查看英中语言包状态，点击**准备英中语言包**打开苹果原生准备窗口。首次可能需要下载；取消则保留原文。
@@ -85,7 +85,7 @@ python3 Sources/manage_lifecycle.py disable
 
 1. 已启用自动联动时，先在设置中关闭，或运行上面的开发者 `disable` 命令。
 2. 在 Mail 设置中取消勾选 MailTrans，退出 Mail，并从菜单退出 MailTrans，等待相关进程结束。
-3. 将旧应用备份到 `/Applications` 以外，下载、校验并解压新版 ZIP；也可更新源码后用 `build.py` 重新构建。
+3. 将旧应用备份到 `/Applications` 以外，下载并解压新版 ZIP；也可更新源码后用 `build.py` 重新构建。
 4. 替换前移除旧安装副本及构建副本的扩展注册：
 
    ```sh
@@ -133,10 +133,10 @@ python3 Sources/manage_lifecycle.py disable
 | --- | --- |
 | 扩展列表找不到 MailTrans | 安装 `/Applications` 副本并注册其 `.appex`，重启 Mail 后再打开 MailTrans，检查最低系统版本。 |
 | 英文仍未翻译 | 启用扩展并运行宿主，手动准备语言模型后重新加载邮件；检查是否签名、加密或超过首页限制。 |
-| `model_missing` | 整封邮件都没有可翻译的已装语种片段。按原生提示准备对应语言组合后重试。混合语言邮件会翻译已装语种，其余片段保留原文并就地标注，不会整封失败。 |
+| `model_missing` | 缺少语言包时保留原文，翻译和重试都不会弹出下载窗口。可从 MailTrans 菜单选择对应的语言包下载，完成后按 **⌃⌘T** 重试。混合语言邮件会翻译已装语种，其余片段保留原文并就地标注，不会整封失败。 |
 | 有提醒图标但看不到原因 | 打开菜单查看“上次失败：…”及错误代码和时间，重试对应邮件或忽略提示。相同信息会写入 `translation` 分类的 `os_log`，不包含邮件正文。 |
 | 签名报错提及 FinderInfo / resource fork | 在 iCloud 等同步目录外重新构建、复制新副本并检查签名。构建仅清理生成包中不兼容的元数据，同步目录可能重新附加这些属性。 |
-| macOS 阻止启动 | 当前是临时签名开发版，未经过分发公证；反馈准确警告与环境，供兼容性验证。 |
+| macOS 阻止启动 | 应用使用临时签名，未经 Apple 公证。请记录警告内容与系统版本，或从源码构建。 |
 | 快捷键没有切换译文 | 在 Mail 主阅读窗口中单选一封打开预览的邮件，并检查 MailTrans 的自动化权限和扩展状态。 |
 | 远程图片不可见 | 检查 Mail 的远程内容设置和图片来源，工具不覆盖这些设置。 |
 | 退出 Mail 后仍有监听器 | 正常行为，无界面监听器等待下次 Mail 启动，可用 `disable` 移除。 |

@@ -1,37 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500" role="img" aria-labelledby="title desc">
-  <title id="title">MailTrans: read English emails in Chinese, inside Apple Mail</title>
-  <desc id="desc">Illustrated workflow with synthetic English and Chinese email cards. On-device translation preserves layout and lets readers return to the original. This is not an application screenshot.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="390" viewBox="0 0 1200 390" role="img" aria-labelledby="title desc">
+  <title id="title">MailTrans · ⌃⌘T</title>
+  <desc id="desc">A sample email before and after switching to Chinese. The subject stays in English.</desc>
   <defs>
-    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#eff6ff"/><stop offset="1" stop-color="#e0e7ff"/></linearGradient>
-    <linearGradient id="line" x2="1"><stop stop-color="#2563eb"/><stop offset="1" stop-color="#6366f1"/></linearGradient>
-  </defs>
-  <rect width="1200" height="500" rx="24" fill="url(#bg)"/>
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
-    <text x="56" y="57" font-size="14" font-weight="700" letter-spacing="2" fill="#2563eb">MAILTRANS / ON-DEVICE TRANSLATION</text>
-    <text x="56" y="105" font-size="34" font-weight="700" fill="#0f172a">Your emails. Your Mac. Your language.</text>
-    <text x="56" y="136" font-size="17" fill="#475569">English → Simplified Chinese, right where you already read.</text>
-    <rect x="56" y="171" width="480" height="247" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
-    <rect x="664" y="171" width="480" height="247" rx="16" fill="#ffffff" stroke="#93c5fd"/>
-    <path d="M56 219h480M664 219h480" stroke="#e2e8f0"/>
-    <circle cx="79" cy="195" r="5" fill="#cbd5e1"/><circle cx="96" cy="195" r="5" fill="#cbd5e1"/><circle cx="113" cy="195" r="5" fill="#cbd5e1"/>
-    <circle cx="687" cy="195" r="5" fill="#cbd5e1"/><circle cx="704" cy="195" r="5" fill="#cbd5e1"/><circle cx="721" cy="195" r="5" fill="#cbd5e1"/>
-    <text x="146" y="201" font-size="14" fill="#64748b">Original email</text>
-    <text x="754" y="201" font-size="14" fill="#2563eb">Chinese reading view</text>
-    <text x="84" y="259" font-size="23" font-weight="650" fill="#0f172a">Thursday workshop briefing</text>
-    <text x="84" y="291" font-size="15" fill="#475569">The workshop has moved to Thursday morning.</text>
-    <text x="84" y="316" font-size="15" fill="#475569">Please bring the revised schedule.</text>
-    <rect x="84" y="341" width="424" height="49" rx="7" fill="#eff6ff"/>
-    <text x="100" y="371" font-size="15" fill="#1e40af">Thursday at 10:30 · Conference room 3</text>
-    <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
-      <text x="692" y="259" font-size="23" font-weight="650" fill="#0f172a">周四研讨会简报</text>
-      <text x="692" y="291" font-size="15" fill="#475569">研讨会已改至周四上午。</text>
-      <text x="692" y="316" font-size="15" fill="#475569">请携带修订后的日程安排。</text>
-      <rect x="692" y="341" width="424" height="49" rx="7" fill="#eff6ff"/>
-      <text x="708" y="371" font-size="15" fill="#1e40af">周四 10:30 · 3 号会议室</text>
+    <linearGradient id="sky" x2="1" y2=".55">
+      <stop stop-color="#c8eaff"/><stop offset=".54" stop-color="#99c6ff"/><stop offset="1" stop-color="#8ca3f7"/>
+    </linearGradient>
+    <linearGradient id="blue" x2=".2" y2="1"><stop stop-color="#309bff"/><stop offset="1" stop-color="#1753da"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-30%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="12" stdDeviation="15" flood-color="#163f90" flood-opacity=".18"/>
+    </filter>
+    <clipPath id="frame"><rect width="1200" height="390" rx="28"/></clipPath>
+    <g id="mail">
+      <rect width="494" height="280" rx="20" fill="white" filter="url(#shadow)"/>
+      <circle cx="46" cy="48" r="22" fill="url(#blue)"/>
+      <text x="46" y="55" text-anchor="middle" fill="white" font-size="19" font-weight="600">J</text>
+      <text x="82" y="43" font-size="21" font-weight="650" fill="#15243d">Jamie Chen</text>
+      <text x="82" y="68" font-size="18" fill="#576782">Design review</text>
+      <text x="465" y="43" text-anchor="end" font-size="16" fill="#697996">09:41</text>
+      <path d="M28 92H466" stroke="#e3e9f1" stroke-width="1.5"/>
+      <rect x="28" y="198" width="438" height="54" rx="11" fill="#eef5ff"/>
+      <g transform="translate(45 213)" fill="none" stroke="#2567d6" stroke-width="2" stroke-linecap="round">
+        <rect x="1" y="3" width="21" height="20" rx="4"/>
+        <path d="M1 10H22M7 1V6M16 1V6"/>
+      </g>
     </g>
-    <path d="M560 292h77m-12-12 12 12-12 12" stroke="url(#line)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <text x="600" y="330" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">LOCAL</text>
-    <text x="56" y="457" font-size="14" fill="#475569">Built for Apple Mail · Layout-aware · ⌃⌘T to switch views</text>
-    <text x="1144" y="457" text-anchor="end" font-size="12" fill="#64748b">Illustration · Synthetic content · Not a screenshot</text>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="390" fill="url(#sky)"/>
+    <path d="M-60 370Q350 -60 735 100T1300 -70V440H-60Z" fill="#d7f3ff" opacity=".34"/>
+    <path d="M-80 230Q375 522 801 252T1310 214V440H-80Z" fill="#517cea" opacity=".2"/>
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="21" fill="#263752">
+      <g transform="translate(47 55)">
+        <use href="#mail"/>
+        <text x="28" y="134">Let’s meet on Thursday morning.</text>
+        <text x="28" y="167">Please bring the latest sketches.</text>
+        <text x="82" y="232" fill="#1654ab" font-weight="550" font-size="19">Thu, 10:30 AM · Studio 3</text>
+      </g>
+      <g transform="translate(659 55)">
+        <use href="#mail"/>
+        <text x="28" y="134">我们周四上午见。</text>
+        <text x="28" y="167">请带上最新的设计草图。</text>
+        <text x="82" y="232" fill="#1654ab" font-weight="550" font-size="19">周四上午 10:30 · 3 号工作室</text>
+      </g>
+      <g transform="translate(600 195)" filter="url(#shadow)">
+        <rect x="-73" y="-31" width="146" height="66" rx="18" fill="#1745b5"/>
+        <rect x="-73" y="-33" width="146" height="63" rx="18" fill="url(#blue)" stroke="#ffffff" stroke-opacity=".65"/>
+        <text x="0" y="9" font-size="30" font-weight="600" fill="white" text-anchor="middle">⌃ ⌘ T</text>
+      </g>
+    </g>
   </g>
 </svg>

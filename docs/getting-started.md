@@ -1,8 +1,8 @@
 # Getting started with MailTrans
 
-[Home](../README.md) · [简体中文](getting-started.zh-CN.md)
+[Home](../README.en.md) · [简体中文](getting-started.zh-CN.md)
 
-MailTrans 0.11.2 is an experimental development preview. The [release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2) provides an ad-hoc signed app ZIP and SHA-256 file. It is **not Developer ID signed or notarized**; downloaded-app acceptance and independent Mac installation remain unverified. If macOS blocks the preview, build from source rather than disabling security controls.
+[Download the latest release](https://github.com/luoshuang148/MailTrans/releases/latest). The app is ad-hoc signed and **not notarized by Apple**. If macOS blocks it, [build from source](#build-from-source).
 
 ## Requirements
 
@@ -33,8 +33,8 @@ Output: `outputs/MailTrans.app`. Intermediate files are kept in the ignored `wor
 
 For an existing installation, follow [Update](#update) first.
 
-1. Download the app ZIP and its matching `.sha256` file from the [development release](https://github.com/luoshuang148/MailTrans/releases/tag/v0.11.2). In the download folder, check `shasum -a 256 -c MailTrans-0.11.2-macos-arm64-development.zip.sha256`, then extract the ZIP with Archive Utility. Source builders can use their generated app instead.
-2. Move `MailTrans.app` to `/Applications` and open that copy. Do not enable automatic launch from Downloads or a temporary/translocated path. The development signature checks integrity, not publisher identity. If macOS blocks launch, report the exact message or build from source; do not disable system-wide protections.
+1. Download the app ZIP starting with `MailTrans-` from the [latest release](https://github.com/luoshuang148/MailTrans/releases/latest) and double-click it to extract the app.
+2. Move `MailTrans.app` to `/Applications` and open that copy. Do not enable automatic launch from Downloads or a temporary/translocated path. The ad-hoc signature checks integrity, not publisher identity. If macOS blocks launch, report the exact message or build from source; do not disable system-wide protections.
 3. First-run **MailTrans 设置** (Setup) works even with Mail closed. Use **打开“邮件”** to open Mail, then go to **Mail → Settings → Extensions** and enable **MailTrans**. The setup registration check cannot prove that Mail's enable checkbox is on; confirm it there.
 4. Check the English→Chinese model status. **准备英中语言包** opens Apple's native model preparation; initial preparation may require a download. Cancelling preserves the original message.
 5. Leave **随“邮件”自动启动和退出** checked (recommended), or uncheck it if you prefer to launch MailTrans yourself. The option installs only MailTrans's per-user watcher and does not need Python. Click **完成设置** to finish. Reopen this window anytime through **设置与帮助…** in the menu bar.
@@ -87,7 +87,7 @@ Disabling removes the watcher service; the app still follows Mail while it is op
 
 1. In settings, uncheck automatic launch (or use the developer `disable` command above), if enabled.
 2. Uncheck MailTrans in Mail's extension settings, quit Mail, and quit MailTrans from its menu. Wait for its processes to exit.
-3. Keep a backup of the old app outside `/Applications`. Download/check/extract the new development ZIP, or update the checkout and rebuild using `build.py`.
+3. Keep a backup of the old app outside `/Applications`. Download and extract the new ZIP, or update the checkout and rebuild using `build.py`.
 4. Unregister the old installed extension and the build copy before replacing the installed app:
 
    ```sh
@@ -135,10 +135,10 @@ This does not remove mailbox messages or Apple language models.
 | --- | --- |
 | No extension listed | Install the `/Applications` copy and register its `.appex`; restart Mail, then open MailTrans. Check the minimum OS version. |
 | English remains untranslated | Enable the extension and run MailTrans. Prepare the language pair manually, then use **重新加载当前邮件**. Check that the email is not signed/encrypted or over the limits in the README. |
-| `model_missing` | The message has no translatable segment whose language pair is installed. Prepare that pair through the native prompt, then retry. Mixed-language messages translate the installed pairs and keep other segments as annotated originals instead of failing. |
+| `model_missing` | MailTrans keeps the original without opening a download window during translation or retries. Choose the missing language pair from the MailTrans menu to download it, then press **⌃⌘T** to retry. Mixed-language messages translate the installed pairs and keep other segments as annotated originals instead of failing. |
 | Warning icon without a visible cause | Open the menu and read **上次失败：…** with its code and time. Retry the exact message or dismiss the warning. The same details are written to the `translation` `os_log` category without message content. |
 | A signature error mentions FinderInfo/resource forks | Build outside iCloud/other synchronized folders and copy a fresh build. The build removes only signing-incompatible metadata from generated bundles; synchronized folders can add it again. Re-run signature verification. |
-| macOS blocks the app | This is an ad-hoc signed development build, not a notarized distribution. Include the exact warning and environment in a compatibility report. |
+| macOS blocks the app | The app is ad-hoc signed and unnotarized. Include the exact warning and environment in a compatibility report. |
 | The shortcut does not switch the translation | In the Mail viewer, select one message with the preview pane open. Check MailTrans’s Automation permission and extension status. |
 | Missing remote images | Check Mail's own remote-content settings and the image source. MailTrans does not override those settings. |
 | Watcher is running after quitting Mail | Expected: the invisible watcher waits for the next Mail launch. Use `disable` to remove it. |

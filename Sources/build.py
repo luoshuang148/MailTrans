@@ -147,7 +147,7 @@ def write_bundle_plists(app, ext, helper):
     for directory in [app / 'Contents/MacOS', app / 'Contents/Resources',
                       ext / 'Contents/MacOS', helper / 'Contents/MacOS']:
         directory.mkdir(parents=True, exist_ok=True)
-    common = {'CFBundleVersion': '13', 'CFBundleShortVersionString': '0.11.2',
+    common = {'CFBundleVersion': '14', 'CFBundleShortVersionString': '1.0.0',
               'LSMinimumSystemVersion': '26.4'}
     plist(app / 'Contents/Info.plist', dict(common, **{
         'CFBundleIdentifier': 'local.codex.mailtranslationprobe', 'CFBundleName': 'MailTrans',

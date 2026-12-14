@@ -1,6 +1,5 @@
 """Real temporary bundles/ZIPs; only macOS codesign is replaced at its boundary."""
 from pathlib import Path
-import hashlib
 import importlib.util
 import os
 import plistlib
@@ -48,8 +47,8 @@ class PackageReleaseTests(unittest.TestCase):
         contents.mkdir(parents=True)
         (contents / 'Info.plist').write_bytes(plistlib.dumps({
             'CFBundleIdentifier': identifier, 'CFBundleExecutable': executable,
-            'CFBundlePackageType': kind, 'CFBundleShortVersionString': '0.11.2',
-            'CFBundleVersion': '13', 'LSMinimumSystemVersion': '26.4',
+            'CFBundlePackageType': kind, 'CFBundleShortVersionString': '1.0.0',
+            'CFBundleVersion': '14', 'LSMinimumSystemVersion': '26.4',
         }))
         self.executable(contents / 'MacOS' / executable)
         (contents / '_CodeSignature').mkdir()
@@ -59,10 +58,10 @@ class PackageReleaseTests(unittest.TestCase):
         return self.package.package_app(self.app, self.root / 'release',
                                         signature_verifier=verifier or (lambda app: None))
 
-    def test_app_only_archive_checksum_permissions_and_round_trip(self):
+    def test_app_only_archive_permissions_and_round_trip(self):
         verified = []
-        archive, checksum = self.create(lambda app: verified.append(Path(app)))
-        self.assertEqual(archive.name, 'MailTrans-0.11.2-macos-arm64-development.zip')
+        archive = self.create(lambda app: verified.append(Path(app)))
+        self.assertEqual(archive.name, 'MailTrans-1.0.0-macos-arm64.zip')
         with zipfile.ZipFile(archive) as zipped:
             self.assertTrue(all(name.startswith('MailTrans.app/') for name in zipped.namelist()))
             self.assertNotIn('private-mail.eml', '\n'.join(zipped.namelist()))
@@ -70,21 +69,19 @@ class PackageReleaseTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(binary.external_attr >> 16), 0o755)
             self.assertEqual(zipped.read('MailTrans.app/Contents/Resources/layout-sample.eml'),
                              b'Subject: synthetic sample\n')
-        self.assertEqual(checksum.read_text(), hashlib.sha256(archive.read_bytes()).hexdigest()
-                         + '  ' + archive.name + '\n')
+        self.assertEqual(list(archive.parent.iterdir()), [archive])
         self.assertEqual(len(verified), 2)
         self.assertEqual(verified[0], self.app)
         self.assertNotEqual(verified[1], self.app)
         self.assertFalse(verified[1].exists(), 'verification extraction must be temporary')
 
     def test_archive_reproducible_and_stale_outputs_replaced(self):
-        archive, checksum = self.create()
+        archive = self.create()
         original = archive.read_bytes()
         os.utime(self.app / 'Contents/Info.plist', (1234567890, 1234567890))
-        checksum.write_text('stale')
+        archive.write_bytes(b'stale')
         self.create()
         self.assertEqual(archive.read_bytes(), original)
-        self.assertNotEqual(checksum.read_text(), 'stale')
 
     def test_missing_required_file_rejected_before_output(self):
         (self.app / 'Contents/MacOS/TranslationWorker').unlink()
@@ -137,7 +134,7 @@ class PackageReleaseTests(unittest.TestCase):
         icon = self.app / 'Contents/Resources/AppIcon.icns'
         icon.unlink()
         icon.symlink_to('layout-sample.eml')
-        archive, _ = self.create()
+        archive = self.create()
         with zipfile.ZipFile(archive) as zipped:
             entry = zipped.getinfo('MailTrans.app/Contents/Resources/AppIcon.icns')
             self.assertTrue(stat.S_ISLNK(entry.external_attr >> 16))
@@ -157,7 +154,7 @@ class PackageReleaseTests(unittest.TestCase):
                         raise ValueError('signature invalid')
                 with self.assertRaisesRegex(ValueError, 'signature invalid'):
                     self.create(verify)
-                self.assertFalse((self.root / 'release/MailTrans-0.11.2-macos-arm64-development.zip').exists())
+                self.assertFalse((self.root / 'release/MailTrans-1.0.0-macos-arm64.zip').exists())
 
     def test_output_inside_app_rejected(self):
         with self.assertRaisesRegex(ValueError, 'output'):

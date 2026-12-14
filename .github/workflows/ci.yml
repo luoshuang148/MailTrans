@@ -25,7 +25,7 @@ jobs:
         run: python3 -m unittest discover -s Sources -p 'test_*.py' -v
 
   macos:
-    name: ARM native regressions and development app
+    name: ARM native regressions and app build
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -43,18 +43,14 @@ jobs:
         # Default Xcode is selected by the image; build.py honors DEVELOPER_DIR.
         # SDK <26.5 or a non-ARM runner is an explicit failure, never a skipped pass.
         run: python3 Sources/build.py
-      - name: Verify exact development archive and checksum
-        run: |
-          python3 Sources/package_release.py --output-dir work/release
-          cd work/release
-          shasum -a 256 -c MailTrans-0.11.2-macos-arm64-development.zip.sha256
-      - name: Upload development archive and verification records
+      - name: Package and verify the signed app
+        run: python3 Sources/package_release.py --output-dir work/release
+      - name: Upload app archive and verification records
         uses: actions/upload-artifact@v7
         with:
-          name: MailTrans-0.11.2-macos-arm64-development
+          name: MailTrans-1.0.0-macos-arm64
           path: |
-            work/release/MailTrans-0.11.2-macos-arm64-development.zip
-            work/release/MailTrans-0.11.2-macos-arm64-development.zip.sha256
+            work/release/MailTrans-1.0.0-macos-arm64.zip
             work/mail-real/build-verification.txt
             work/mail-real/native-tests-verification.txt
           if-no-files-found: error

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Package the exact signed MailTrans development app; never signs or uploads it."""
+"""Package the exact signed MailTrans app; never signs or uploads it."""
 import argparse
-import hashlib
 import os
 from pathlib import Path
 import plistlib
@@ -12,7 +11,7 @@ import sys
 import tempfile
 import zipfile
 
-ARCHIVE_NAME = 'MailTrans-0.11.2-macos-arm64-development.zip'
+ARCHIVE_NAME = 'MailTrans-1.0.0-macos-arm64.zip'
 BUNDLES = {
     '': ('local.codex.mailtranslationprobe', 'MailTrans', 'APPL'),
     'Contents/PlugIns/MailTranslationProbe.appex': (
@@ -77,8 +76,8 @@ def validate_app(app):
         except (OSError, plistlib.InvalidFileException) as error:
             raise ValueError(f'Missing or invalid Info.plist: {info_path}') from error
         for key, value in {'CFBundleIdentifier': identifier, 'CFBundleExecutable': executable,
-                           'CFBundlePackageType': kind, 'CFBundleShortVersionString': '0.11.2',
-                           'CFBundleVersion': '13', 'LSMinimumSystemVersion': '26.4'}.items():
+                           'CFBundlePackageType': kind, 'CFBundleShortVersionString': '1.0.0',
+                           'CFBundleVersion': '14', 'LSMinimumSystemVersion': '26.4'}.items():
             if info.get(key) != value:
                 raise ValueError(f'{info_path}: {key} must be {value!r}')
         expected.update({prefix + 'Contents/Info.plist', prefix + 'Contents/MacOS/' + executable,
@@ -180,10 +179,8 @@ def package_app(app, output_dir, *, signature_verifier=verify_signature):
         extracted_app = extracted / 'MailTrans.app'
         validate_app(extracted_app)
         signature_verifier(extracted_app)
-        digest = hashlib.sha256(staged.read_bytes()).hexdigest()
         output_dir.mkdir(parents=True, exist_ok=True)
         archive = output_dir / ARCHIVE_NAME
-        checksum = output_dir / (ARCHIVE_NAME + '.sha256')
         # Same-directory temporary names avoid publishing a partially written ZIP.
         with tempfile.NamedTemporaryFile(dir=output_dir, delete=False) as output:
             temporary_output = Path(output.name)
@@ -196,8 +193,7 @@ def package_app(app, output_dir, *, signature_verifier=verify_signature):
             os.replace(temporary_output, archive)
         finally:
             temporary_output.unlink(missing_ok=True)
-        checksum.write_text(f'{digest}  {ARCHIVE_NAME}\n')
-    return archive, checksum
+    return archive
 
 
 def main():
@@ -207,10 +203,10 @@ def main():
     parser.add_argument('--output-dir', type=Path, default=Path('work/release'))
     args = parser.parse_args()
     try:
-        archive, checksum = package_app(args.app, args.output_dir)
+        archive = package_app(args.app, args.output_dir)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Packaging failed: {error}\n')
-    print(f'Development build (ad-hoc, not notarized): {archive}\nSHA256: {checksum}')
+    print(f'MailTrans (ad-hoc, not notarized): {archive}')
 
 
 if __name__ == '__main__':

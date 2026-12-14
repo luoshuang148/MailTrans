@@ -40,6 +40,8 @@ static const EventHotKeyID MTTranslationHotKey = {'MTrn', 1};
 @property NSTimeInterval lastFailureTime;
 @property NSMenu *statusMenu;
 @property NSMenuItem *lastFailureItem;
+@property NSMenuItem *downloadLanguageItem;
+@property(copy) NSString *missingLanguage;
 @property NSMenuItem *retryFailureItem;
 @property NSMenuItem *dismissFailureItem;
 @property BOOL scanScheduled;
@@ -110,6 +112,13 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
 }
 - (void)updateFailureMenu {
     BOOL hasRecord=self.lastFailureMessage.length>0;
+    if(![self.lastFailureCode isEqual:@"model_missing"])self.missingLanguage=nil;
+    self.downloadLanguageItem.hidden=!self.missingLanguage.length;
+    if(self.missingLanguage.length){
+        NSLocale *locale=[NSLocale localeWithLocaleIdentifier:@"zh-Hans"];
+        NSString *name=[locale localizedStringForLanguageCode:self.missingLanguage]?:self.missingLanguage;
+        self.downloadLanguageItem.title=[NSString stringWithFormat:@"下载%@ → 中文语言包…",name];
+    }
     self.lastFailureItem.hidden=!hasRecord;
     self.dismissFailureItem.hidden=!hasRecord;
     if(hasRecord){
@@ -196,6 +205,13 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     if(!key.length||![self.cache hasSourceForKey:key]){[self recordFailure:@"这封邮件缓存已过期，请在 Mail 中重新打开后再翻译。" key:nil code:@"cache_expired"];return;}
     [self translateKey:key];
 }
+- (void)downloadMissingLanguage:(id)sender {
+    if(!self.missingLanguage.length||self.busy)return;
+    [self prepareLanguage:self.missingLanguage completion:^(BOOL ready){
+        if(ready)self.statusText=@"语言包已安装。按 ⌃⌘T 翻译当前邮件。";
+        [self startNextAutomaticTranslation];
+    }];
+}
 - (void)showSetup {
     if(!self.setupController){
         self.setupController=[[MTSetupController alloc]initWithPreferences:self.lifecyclePreferences];
@@ -212,6 +228,7 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
     if(item.action==@selector(toggleAutomaticTranslation:)){item.state=self.automaticTranslationEnabled?NSControlStateValueOn:NSControlStateValueOff;return YES;}
     if(item.action==@selector(cancelCurrentTranslation:))return self.busy&&self.workingKey.length;
+    if(item.action==@selector(downloadMissingLanguage:))return !self.busy&&self.missingLanguage.length;
     if(item.action==@selector(retryLastFailure:))return !self.busy&&self.lastFailedKey.length;
     if(item.action==@selector(dismissFailure:))return self.lastFailureMessage.length>0;
     return YES;
@@ -230,6 +247,8 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
     }
     self.lastFailureItem=[[NSMenuItem alloc]initWithTitle:@"" action:nil keyEquivalent:@""];
     self.lastFailureItem.enabled=NO;self.lastFailureItem.hidden=YES;[menu addItem:self.lastFailureItem];
+    self.downloadLanguageItem=[[NSMenuItem alloc]initWithTitle:@"" action:@selector(downloadMissingLanguage:) keyEquivalent:@""];
+    self.downloadLanguageItem.target=self;[menu addItem:self.downloadLanguageItem];
     NSMenuItem *retry=[[NSMenuItem alloc]initWithTitle:@"重试上次失败的邮件" action:@selector(retryLastFailure:) keyEquivalent:@""];retry.target=self;self.retryFailureItem=retry;[menu addItem:retry];
     NSMenuItem *dismiss=[[NSMenuItem alloc]initWithTitle:@"忽略上次失败提示" action:@selector(dismissFailure:) keyEquivalent:@""];dismiss.target=self;self.dismissFailureItem=dismiss;[menu addItem:dismiss];
     NSMenuItem *setup=[[NSMenuItem alloc]initWithTitle:@"设置与帮助…" action:@selector(showSetupAction:) keyEquivalent:@""];setup.target=self;[menu addItem:setup];
@@ -599,12 +618,11 @@ static dispatch_queue_t MTBackgroundWorkQueue(void){
             if(![self.gate isCurrent:token forKey:requestKey]){self.statusText=@"已保留原文，取消了迟到的翻译结果。";[self startNextAutomaticTranslation];return;}
             if(automatic&&[result[@"errorCode"] isEqual:@"source_missing"]){[self.cache clearPendingForKey:requestKey];[self startNextAutomaticTranslation];return;}
             if([result[@"errorCode"] isEqual:@"model_missing"]){
-                if(!showTranslation){[self.cache clearPendingForKey:requestKey];[self recordFailure:@"本邮件还缺少本地语言包。按 ⌃⌘T 后可按提示准备语言包。" key:requestKey code:@"model_missing"];[self startNextAutomaticTranslation];return;}
-                NSString *language=[result[@"source"] isKindOfClass:NSString.class]?result[@"source"]:@"en";
-                self.statusText=@"需要准备本地语言包。完成后将继续翻译这封邮件。";
-                [self prepareLanguage:language completion:^(BOOL ready){
-                    if(ready&&[self.gate isCurrent:token forKey:requestKey])[self translateKey:requestKey];else [self startNextAutomaticTranslation];
-                }];return;
+                // Requesting a translation never implies consent to open the download window.
+                [self.cache clearPendingForKey:requestKey];
+                self.missingLanguage=[result[@"source"] isKindOfClass:NSString.class]?result[@"source"]:nil;
+                [self recordFailure:@"缺少本地语言包，已保留原文。" key:requestKey code:@"model_missing"];
+                [self startNextAutomaticTranslation];return;
             }
             if(!display || ![self.cache setDisplay:display forKey:requestKey activate:showTranslation]){
                 NSString *failureCode=[result[@"errorCode"] isKindOfClass:NSString.class]?result[@"errorCode"]:@"display_failed";[self recordFailure:([result[@"message"] isKindOfClass:NSString.class]?result[@"message"]:@"译文未能显示，原文已保留。") key:requestKey code:failureCode];[self startNextAutomaticTranslation];return;

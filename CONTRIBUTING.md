@@ -6,7 +6,7 @@ Thanks for helping make local email translation more useful. Issues and pull req
 
 - Search [existing issues](https://github.com/luoshuang148/MailTrans/issues) before opening a new one.
 - Use the [issue forms](https://github.com/luoshuang148/MailTrans/issues/new/choose) for bugs and feature requests. Discuss large behavior changes before investing in an implementation.
-- Read the [current limitations](README.md#current-limitations), [getting started guide](docs/getting-started.md), and [architecture](docs/architecture.md).
+- Read the [current limitations](README.en.md#current-limitations), [getting started guide](docs/getting-started.md), and [architecture](docs/architecture.md).
 - Never attach real emails, mailbox exports, email cache files, addresses, credentials, or screenshots containing private messages. Reproduce with synthetic content and `example.invalid` addresses.
 - Report vulnerabilities using [SECURITY.md](SECURITY.md), rather than publishing exploit details in an issue.
 
@@ -49,7 +49,7 @@ Real-world compatibility observations should state the exact environment and wha
 - Respect Mail's remote-content settings. Any new cloud provider or outgoing data path needs explicit design discussion and clear user control.
 - Preserve bundle IDs and the URL scheme unless a migration has been discussed; existing caches, registrations, and controls depend on them.
 - Use synthetic fixtures. Generated `.app` / `.appex` bundles, `work/`, mail caches, and local secrets are excluded from version control.
-- Keep [English](README.md) and [Chinese](README.zh-CN.md) user-facing docs consistent. If you can only update one language, call that out in your PR.
+- Keep [English](README.en.md) and [Chinese](README.md) user-facing docs consistent. If you can only update one language, call that out in your PR.
 
 ## Submit a pull request
 

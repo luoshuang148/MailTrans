@@ -2,6 +2,12 @@
 
 User-facing changes are listed below. Version numbers describe application builds; they do not imply a published binary release. See [Git history](https://github.com/luoshuang148/MailTrans/commits/main/) for implementation details.
 
+## v1.0.0 — 2026-12-15
+
+Missing language packs no longer interrupt translation or retries. Download the requested language pair from the MailTrans menu when you need it.
+
+缺少语言包时，翻译和重试都会保留原文。需要时可在 MailTrans 菜单中手动下载。
+
 ## v0.11.2 — Keyboard switching and Mail lifecycle (2026-12-15)
 
 - Press **Control–Command–T** in the Mail viewer to switch between the original and the Chinese translation. The reading pane no longer contains injected buttons. macOS may ask for Automation permission on first use.

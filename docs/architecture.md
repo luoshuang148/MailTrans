@@ -1,6 +1,6 @@
 # Architecture and source map
 
-[Home](../README.md) · [Getting started](getting-started.md) · [Contributing](../CONTRIBUTING.md)
+[Home](../README.en.md) · [Getting started](getting-started.md) · [Contributing](../CONTRIBUTING.md)
 
 MailTrans is a macOS menu bar application containing a MailKit reading extension. The application runs translation and cache-management work; the extension supplies reading content to Mail. The host follows Mail by itself, and an optional per-user watcher starts it with Mail, including after login.
 
@@ -21,7 +21,7 @@ flowchart LR
 
 Original Simplified and Traditional Chinese bodies bypass cache reads/writes and host notifications. Detection uses visible body text, with a conservative Chinese-first-paragraph rule for replies containing English signatures or quotes.
 
-For an untranslated English message the extension also writes a small `<key>.pending` marker containing only the detected language code and a modification time. This lets an automatic request survive the host not being resident when Mail renders the message. The host consumes pending requests in newest-first order, starts at most one translation at a time, and ignores non-English codes. Requests expire with the 30-minute cache lifetime and are removed once a translation is stored, the original is explicitly chosen, the message metadata is gone, or the cache is cleared. Other supported languages use the keyboard shortcut. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented. Per-segment language detection groups text by source language; segments whose language pair is installed are translated, while missing or unsupported pairs keep their original text with an inline note such as `〔原文保留：需要法语→中文语言包〕`. Only when no segment of a message is translatable does the worker report `model_missing` / `unsupported_language`, so the host can open language setup.
+For an untranslated English message the extension also writes a small `<key>.pending` marker containing only the detected language code and a modification time. This lets an automatic request survive the host not being resident when Mail renders the message. The host consumes pending requests in newest-first order, starts at most one translation at a time, and ignores non-English codes. Requests expire with the 30-minute cache lifetime and are removed once a translation is stored, the original is explicitly chosen, the message metadata is gone, or the cache is cleared. Other supported languages use the keyboard shortcut. The worker exchanges ordered text arrays over JSON with the host; it does not receive a whole MIME package. `TranslationProvider` separates engine integration from MIME parsing, but only `apple-local` is implemented. Per-segment language detection groups text by source language; segments whose language pair is installed are translated, while missing or unsupported pairs keep their original text with an inline note such as `〔原文保留：需要法语→中文语言包〕`. Only when no segment of a message is translatable does the worker report `model_missing` / `unsupported_language`. A missing model leaves the original visible and adds a download action to the status menu. Only explicit download actions in the menu or settings open language setup.
 
 ## Setup, controls, and bounded work
 
@@ -74,7 +74,7 @@ Sources live under [`Sources/`](../Sources/). Bundle identifiers and other inter
 | `MTProcessRunner.h` / `MTProcessRunner.m` | Bounded child-process I/O and cancellation |
 | `MTSetupController.h` / `MTSetupController.m` | Native first-run/settings/help UI |
 | `MTAppManagement.h` / `MTAppManagement.m` | Native lifecycle management and confirmed exact-app uninstall |
-| `package_release.py` | Validated development app ZIP and checksum |
+| `package_release.py` | Signed app ZIP with extraction and signature checks |
 | `manage_lifecycle.py` | Enable, disable, and inspect the per-user watcher |
 | `build.py` | Native checks, compilation, icon packaging, fixture generation, ad-hoc signing, and signature verification |
 | `CoreTests.m` / `AppTests.m` / `ExtensionTests.m` | Synthetic MIME, host, and extension checks |
