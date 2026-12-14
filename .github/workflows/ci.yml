@@ -2,6 +2,8 @@ name: Build and regressions
 
 on:
   push:
+    branches:
+      - '**'
     tags:
       - 'v*'
     paths:
