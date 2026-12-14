@@ -2,7 +2,19 @@ name: Build and regressions
 
 on:
   push:
+    tags:
+      - 'v*'
+    paths:
+      - 'Sources/**'
+      - 'fixtures/**'
+      - 'assets/mail-translation-icon.png'
+      - '.github/workflows/ci.yml'
   pull_request:
+    paths:
+      - 'Sources/**'
+      - 'fixtures/**'
+      - 'assets/mail-translation-icon.png'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 permissions:
